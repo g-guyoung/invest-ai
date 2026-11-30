@@ -46,7 +46,7 @@ def mk(tmp_path: Path, df=UPTREND, broker=None, kill: bool = False, **cfg_kw):
     cfg = LiveBotConfig(state_file=tmp_path / "s.json", log_file=tmp_path / "l.jsonl", **cfg_kw)
     ks = tmp_path / "KILL"
     if kill:
-        ks.write_text("x")
+        ks.write_text("x", encoding="utf-8")
     holder = {"df": df}
     bot = LiveBtcBot(
         broker=broker or FakeBroker(), strategy=DonchianBreakout(entry=20, exit=10), config=cfg,
@@ -181,8 +181,8 @@ def test_dry_run_does_not_count_orders_and_logs_without_secrets(tmp_path):
     bot = mk(tmp_path, broker=FakeBroker(dry_run=True))
     d = bot.run_once()
     assert d.dry_run and d.executed
-    assert json.loads((tmp_path / "s.json").read_text())["orders_today"] == 0
-    line = json.loads((tmp_path / "l.jsonl").read_text().splitlines()[-1])
+    assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["orders_today"] == 0
+    line = json.loads((tmp_path / "l.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert line["action"] == "BUY" and line["strategy"].startswith("돌파")
     assert "secret" not in json.dumps(line).lower()
 

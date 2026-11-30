@@ -89,7 +89,7 @@ def build_price_chart(
     # Row 2: 거래량
     volume_colors = [
         "#e74c3c" if c >= o else "#3498db"
-        for c, o in zip(work["close"], work["open"])
+        for c, o in zip(work["close"], work["open"], strict=True)
     ]
     fig.add_trace(
         go.Bar(x=work["open_time"], y=work["volume"], name="거래량",

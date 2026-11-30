@@ -192,3 +192,55 @@ def test_missing_api_key_raises_analyzer_error(monkeypatch):
 
     with pytest.raises(AnalyzerError):
         ClaudeAnalyzer(api_key=None)
+
+
+# ── 재시도해도 소용없는 API 오류는 즉시 포기 (2026-11-30 크레딧 소진 대응) ──
+class _FakeAPIStatusError(Exception):
+    """anthropic.APIStatusError처럼 status_code를 가진 가짜 예외."""
+
+    def __init__(self, status_code: int, message: str = "api error"):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def test_analyze_credit_exhausted_gives_up_after_one_call():
+    """크레딧 부족(400)은 다시 보내도 같으므로 1번만 호출하고 AnalyzerError."""
+    client = _FakeClient([
+        _FakeAPIStatusError(400, "Your credit balance is too low"),
+        _FakeMessage(VALID_JSON),
+    ])
+    analyzer = ClaudeAnalyzer(client=client, max_retries=3, backoff_seconds=0)
+
+    with pytest.raises(AnalyzerError, match="credit balance"):
+        analyzer.analyze(_make_analysis_df(), symbol="BTCUSDT")
+    assert client.messages.call_count == 1
+
+
+def test_analyze_rate_limit_is_still_retried():
+    """429(속도 제한)는 일시적이므로 계속 재시도한다."""
+    client = _FakeClient([_FakeAPIStatusError(429), _FakeMessage(VALID_JSON)])
+    analyzer = ClaudeAnalyzer(client=client, max_retries=3, backoff_seconds=0)
+
+    result = analyzer.analyze(_make_analysis_df(), symbol="BTCUSDT")
+
+    assert result.signal.value == "BUY"
+    assert client.messages.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "exc, expected",
+    [
+        (_FakeAPIStatusError(400), True),
+        (_FakeAPIStatusError(401), True),
+        (_FakeAPIStatusError(403), True),
+        (_FakeAPIStatusError(429), False),
+        (_FakeAPIStatusError(500), False),
+        (_FakeAPIStatusError(529), False),
+        (ConnectionError("x"), False),
+        (ValueError("bad json"), False),
+    ],
+)
+def test_is_non_retryable_api_error(exc, expected):
+    from src.engine.claude_analyzer import is_non_retryable_api_error
+
+    assert is_non_retryable_api_error(exc) is expected
