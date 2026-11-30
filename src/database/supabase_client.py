@@ -52,11 +52,11 @@ class SupabaseClient:
         try:
             from supabase import create_client
             self.client = create_client(self.url, self.key)
-        except ImportError:
+        except ImportError as e:
             raise SupabaseError(
                 "supabase-py가 설치되지 않았습니다. "
                 "실행: pip install supabase"
-            )
+            ) from e
 
     # ========================================================================
     # Symbols (종목) 관련
@@ -171,16 +171,17 @@ class SupabaseClient:
         """
         try:
             result = self.client.table("prices").select(
-                "open_time, open, high, low, close, volume"
-            ).join("symbols", "symbol_id").eq("symbols.symbol", symbol).order(
-                "open_time", descending=True
+                "open_time, open, high, low, close, volume, symbols!inner(symbol)"
+            ).eq("symbols.symbol", symbol).order(
+                "open_time", desc=True
             ).limit(limit).execute()
 
             if not result.data:
                 logger.warning(f"심볼 {symbol}의 가격 데이터가 없습니다.")
                 return pd.DataFrame()
 
-            df = pd.DataFrame(result.data)
+            # symbols!inner 조인용 임베드 컬럼은 결과에서 제거한다
+            df = pd.DataFrame(result.data).drop(columns=["symbols"], errors="ignore")
             df["open_time"] = pd.to_datetime(df["open_time"])
             return df.sort_values("open_time").reset_index(drop=True)
 
@@ -255,10 +256,10 @@ class SupabaseClient:
             분석 결과 딕셔너리 또는 None
         """
         try:
-            result = self.client.table("analysis").select("*").join(
-                "symbols", "symbol_id"
+            result = self.client.table("analysis").select(
+                "*, symbols!inner(symbol)"
             ).eq("symbols.symbol", symbol).order(
-                "analyzed_at", descending=True
+                "analyzed_at", desc=True
             ).limit(1).execute()
 
             if result.data:
@@ -408,7 +409,7 @@ class SupabaseClient:
             query = self.client.table("orders").select("*").eq("user_id", user_id)
             if status:
                 query = query.eq("status", status)
-            result = query.order("order_date", descending=True).execute()
+            result = query.order("order_date", desc=True).execute()
 
             if not result.data:
                 return pd.DataFrame()
@@ -666,7 +667,7 @@ class SupabaseClient:
             연결 성공 여부
         """
         try:
-            result = self.client.table("symbols").select("id").limit(1).execute()
+            self.client.table("symbols").select("id").limit(1).execute()
             logger.info("✅ Supabase 연결 성공")
             return True
         except Exception as e:

@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 from src.fetcher.base_fetcher import BaseFetcher, FetcherError
 
@@ -158,7 +161,7 @@ class FetcherRegistry:
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         market: Optional[str] = None,
-    ) -> "pd.DataFrame":
+    ) -> pd.DataFrame:
         """
         Fetch OHLCV data for any market.
 

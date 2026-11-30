@@ -74,7 +74,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -96,6 +96,9 @@ from src.trading.deployment_pacing import (
     compute_deployment_status,
     pacing_adjusted_min_confidence,
 )
+
+if TYPE_CHECKING:
+    from src.execution.risk_guard import RiskGuard
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +200,7 @@ def build_daily_watchlist(
     """
     rng = rng or random.Random()
     watchlist: list[WatchlistItem] = []
-    for category, pool in CANDIDATE_POOLS.items():
+    for pool in CANDIDATE_POOLS.values():
         k = min(sample_size, len(pool))
         watchlist.extend(rng.sample(pool, k))
     return watchlist
@@ -267,7 +270,7 @@ class AutoTrader:
         today: Optional[date] = None,
         campaign_start_date: date = CAMPAIGN_START_DATE,
         campaign_duration_days: int = CAMPAIGN_DURATION_DAYS,
-        risk_guard: Optional["RiskGuard"] = None,
+        risk_guard: Optional[RiskGuard] = None,
     ) -> None:
         """AutoTrader를 초기화한다.
 
