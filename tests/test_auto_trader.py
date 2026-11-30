@@ -429,3 +429,27 @@ def test_pacing_lowers_effective_threshold_before_force_mode_kicks_in(monkeypatc
     # 강제 매수는 아니지만(아직 force_mode 아님) 페이싱 덕분에 정상 매수로 체결돼야 한다.
     assert decision.forced is False
     assert decision.executed is True
+
+
+# ── 전체 실패 감지 (크레딧 소진이 초록불로 숨지 않도록) ─────────────
+def test_all_analyses_failed_true_when_every_decision_has_error():
+    from src.trading.auto_trader import TradeDecision, all_analyses_failed
+
+    decisions = [TradeDecision(item=ITEM, error="credit balance is too low")] * 3
+    assert all_analyses_failed(decisions) is True
+
+
+def test_all_analyses_failed_false_when_any_succeeds():
+    from src.trading.auto_trader import TradeDecision, all_analyses_failed
+
+    decisions = [
+        TradeDecision(item=ITEM, error="일시 오류"),
+        TradeDecision(item=ITEM, signal=Signal.HOLD, confidence=0.6),
+    ]
+    assert all_analyses_failed(decisions) is False
+
+
+def test_all_analyses_failed_false_when_empty():
+    from src.trading.auto_trader import all_analyses_failed
+
+    assert all_analyses_failed([]) is False

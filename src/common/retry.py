@@ -23,6 +23,7 @@ def retry_with_backoff(
     retry_exceptions: Tuple[Type[BaseException], ...] = (Exception,),
     logger: Optional[logging.Logger] = None,
     action_name: str = "작업",
+    give_up: Optional[Callable[[BaseException], bool]] = None,
 ) -> T:
     """지수 백오프 방식으로 `func`를 최대 `max_retries`회 재시도한다.
 
@@ -34,6 +35,9 @@ def retry_with_backoff(
         retry_exceptions: 재시도 대상으로 삼을 예외 타입들.
         logger: 재시도 경고 로그를 남길 로거. None이면 로깅하지 않는다.
         action_name: 로그 메시지에 표시할 작업 이름.
+        give_up: 예외를 받아 True를 돌려주면 남은 재시도를 건너뛰고 즉시 다시
+            발생시킨다. 크레딧 부족·인증 실패처럼 다시 시도해도 결과가 같은
+            오류에 비용과 시간을 쓰지 않기 위함. None이면 항상 재시도한다.
 
     Returns:
         func() 호출이 성공했을 때의 반환값.
@@ -55,6 +59,8 @@ def retry_with_backoff(
                 logger.warning(
                     "%s 실패 (시도 %d/%d): %s", action_name, attempt, max_retries, exc
                 )
+            if give_up is not None and give_up(exc):
+                raise
             if attempt < max_retries:
                 time.sleep(backoff_seconds * (2 ** (attempt - 1)))
 

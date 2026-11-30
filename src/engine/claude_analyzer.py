@@ -48,6 +48,38 @@ _PROMPT_INDICATOR_COLUMNS = [
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
+# 다시 시도해도 결과가 바뀌지 않는 HTTP 상태 (요청 오류·크레딧 부족·인증·권한·모델 없음).
+# 408(타임아웃)·409·429(속도 제한)·5xx는 일시적일 수 있으므로 재시도 대상으로 남긴다.
+_NON_RETRYABLE_STATUS = frozenset({400, 401, 403, 404, 413, 422})
+
+
+def is_non_retryable_api_error(exc: BaseException) -> bool:
+    """Anthropic API 예외가 재시도해도 소용없는 종류인지 판별한다.
+
+    Purpose:
+        크레딧 부족(400 "credit balance is too low")이나 잘못된 API 키(401)는
+        몇 번을 다시 보내도 같은 결과다. 이런 오류는 즉시 포기해 비용·시간을
+        아끼고 로그를 짧게 유지한다.
+
+    Parameters:
+        exc: 호출 중 발생한 예외. anthropic SDK의 APIStatusError는
+            `status_code` 속성을 가진다.
+
+    Returns:
+        재시도하지 말아야 하면 True. 상태 코드가 없는 예외(네트워크 오류,
+        응답 파싱 실패 등)는 False.
+
+    Examples:
+        >>> class E(Exception): status_code = 401
+        >>> is_non_retryable_api_error(E())
+        True
+        >>> is_non_retryable_api_error(ConnectionError())
+        False
+    """
+    status = getattr(exc, "status_code", None)
+    return isinstance(status, int) and status in _NON_RETRYABLE_STATUS
+
+
 class ClaudeAnalyzer(BaseAnalyzer):
     """Claude API로 OHLCV+기술지표 데이터를 분석하는 AI 분석기."""
 
@@ -213,6 +245,7 @@ class ClaudeAnalyzer(BaseAnalyzer):
                 retry_exceptions=(Exception,),
                 logger=logger,
                 action_name=f"Claude 분석({symbol})",
+                give_up=is_non_retryable_api_error,
             )
         except Exception as exc:
             raise AnalyzerError(

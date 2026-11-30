@@ -496,8 +496,34 @@ class AutoTrader:
         return decisions
 
 
-def main() -> None:
-    """CLI 진입점: 오늘의 감시 종목(시장별 후보 풀에서 무작위 추출)에 대해 자동매매를 1회 실행한다."""
+def all_analyses_failed(decisions: list[TradeDecision]) -> bool:
+    """이번 실행에서 모든 종목이 오류로 끝났는지 판별한다.
+
+    Purpose:
+        API 크레딧 소진·키 만료처럼 전체가 실패하는 장애를 "정상 종료(초록불)"로
+        숨기지 않기 위함. 2026-11-25부터 크레딧 부족으로 매일 45건이 실패했지만
+        워크플로는 성공으로 표시되어 6일간 아무도 몰랐다.
+
+    Parameters:
+        decisions: run_all()의 결과.
+
+    Returns:
+        decisions가 비어 있지 않고 전부 error가 있으면 True.
+
+    Examples:
+        >>> all_analyses_failed([])
+        False
+    """
+    return bool(decisions) and all(d.error for d in decisions)
+
+
+def main() -> int:
+    """CLI 진입점: 오늘의 감시 종목(시장별 후보 풀에서 무작위 추출)에 대해 자동매매를 1회 실행한다.
+
+    Returns:
+        프로세스 종료 코드. 모든 종목 분석이 실패하면 1 (GitHub Actions가 빨간불 +
+        실패 알림 메일을 보내도록), 그 외에는 0.
+    """
     logging.basicConfig(level=logging.INFO)
     load_environment()
 
@@ -522,6 +548,15 @@ def main() -> None:
         f"(그 중 강제매수 {forced}건)"
     )
 
+    if all_analyses_failed(decisions):
+        logger.error(
+            "모든 종목 분석이 실패했습니다 (첫 오류: %s). "
+            "Anthropic API 크레딧 잔액과 ANTHROPIC_API_KEY를 확인하세요.",
+            decisions[0].error,
+        )
+        return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
