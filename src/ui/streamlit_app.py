@@ -29,7 +29,7 @@ from src.common.env_loader import check_required_keys, load_environment
 
 load_environment()
 
-from src.engine.claude_analyzer import ClaudeAnalyzer
+from src.engine.ensemble_analyzer import create_analyzer
 from src.engine.market_profiles import get_profile
 from src.fetcher.fetcher_registry import FetcherRegistry
 from src.portfolio import session_portfolio as sp
@@ -181,7 +181,7 @@ with tab2:
 
         with st.spinner("🔄 Claude AI로 분석 중..."):
             try:
-                analyzer = ClaudeAnalyzer()
+                analyzer = create_analyzer()  # AI_PROVIDERS로 모델 선택
                 market_context = get_profile(market_category).prompt_context
                 result = analyzer.analyze(
                     entry["df"][-50:], symbol=ai_symbol, market_context=market_context,

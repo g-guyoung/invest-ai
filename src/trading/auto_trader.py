@@ -542,7 +542,7 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO)
     load_environment()
 
-    from src.engine.claude_analyzer import ClaudeAnalyzer
+    from src.engine.ensemble_analyzer import create_analyzer
     from src.trading.auto_trader_logger import log_auto_trade_result
 
     watchlist = build_daily_watchlist(sample_size=3)
@@ -550,7 +550,8 @@ def main() -> int:
         "오늘의 감시 종목: " + ", ".join(f"{i.category}:{i.display_symbol}" for i in watchlist)
     )
 
-    trader = AutoTrader(analyzer=ClaudeAnalyzer(), watchlist=watchlist)
+    # AI_PROVIDERS 환경변수로 모델 선택 (기본 claude, 예: "claude,gemini"면 앙상블 투표)
+    trader = AutoTrader(analyzer=create_analyzer(), watchlist=watchlist)
     decisions = trader.run_all()
 
     # 📊 자동으로 CSV/JSON에 기록 (로그 저장)
@@ -566,7 +567,7 @@ def main() -> int:
     if all_analyses_failed(decisions):
         logger.error(
             "모든 종목 분석이 실패했습니다 (첫 오류: %s). "
-            "Anthropic API 크레딧 잔액과 ANTHROPIC_API_KEY를 확인하세요.",
+            "AI API 크레딧 잔액과 API 키(ANTHROPIC_API_KEY 등)를 확인하세요.",
             decisions[0].error,
         )
         return 1

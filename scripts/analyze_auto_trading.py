@@ -22,6 +22,8 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
+from src.engine.prompting import CONFIDENCE_COLLAPSE_THRESHOLD, confidence_distribution
+
 
 def load_log() -> pd.DataFrame:
     """로그 파일을 읽어서 DataFrame으로 반환."""
@@ -66,6 +68,7 @@ def analyze_overall(df: pd.DataFrame) -> dict:
         "avg_risk": _avg_risk(df),
         "execution_rate": (df["executed"] == "Yes").sum() / len(df),
         "forced_rate": (df["forced"] == "Yes").sum() / len(df),
+        "confidence_dist": confidence_distribution(_confidence_series(df).dropna()),
     }
 
 
@@ -138,6 +141,17 @@ def print_report(overall: dict, by_category: dict, by_signal: dict, by_date: dic
     lines.append(f"  평균 신뢰도: {overall['avg_confidence']:.1%}")
     if overall["avg_risk"] is not None:
         lines.append(f"  평균 위험도: {overall['avg_risk']:.2f}")
+    dist = overall.get("confidence_dist")
+    if dist and dist["count"]:
+        lines.append(
+            f"  신뢰도 분포: 최빈값 {dist['mode']:.2f}이 {dist['mode_share']:.0%} "
+            f"(서로 다른 값 {dist['unique']}개, 표준편차 {dist['std']:.3f})"
+        )
+        if dist["mode_share"] >= CONFIDENCE_COLLAPSE_THRESHOLD:
+            lines.append(
+                "  ⚠️ 신뢰도가 한 값에 쏠려 있습니다 — AI가 판단을 회피하는 상태일 수 있습니다 "
+                "(src/engine/prompting.py 루브릭 점검)."
+            )
     lines.append("")
 
     # 2. 카테고리별
