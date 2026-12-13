@@ -87,6 +87,7 @@ from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.fetcher_registry import FetcherRegistry
 from src.portfolio import session_portfolio as sp
 from src.portfolio.constants import PortfolioState
+from src.portfolio.valuation import CachingPriceLookup, PriceLookup, value_book, yahoo_last_close
 from src.trading.deployment_pacing import (
     CAMPAIGN_DURATION_DAYS,
     CAMPAIGN_START_DATE,
@@ -271,6 +272,7 @@ class AutoTrader:
         campaign_start_date: date = CAMPAIGN_START_DATE,
         campaign_duration_days: int = CAMPAIGN_DURATION_DAYS,
         risk_guard: RiskGuard | None = None,
+        price_lookup: PriceLookup | None = None,
     ) -> None:
         """AutoTrader를 초기화한다.
 
@@ -288,6 +290,9 @@ class AutoTrader:
             campaign_start_date: 소진 캠페인 시작일. 기본값은 deployment_pacing의
                 CAMPAIGN_START_DATE(2026-08-04).
             campaign_duration_days: 소진 캠페인 전체 기간(일). 기본값 30일.
+            risk_guard: 매수 직전 최종 리스크 검사기. 생략 시 기본 한도.
+            price_lookup: (카테고리, 표시 심볼) → 현재가 함수. RiskGuard 낙폭 검사용
+                평가금액 계산에 쓴다. 생략 시 Yahoo 최근 종가 조회(실행 단위 캐시).
         """
         self.analyzer = analyzer
         self.config = config
@@ -303,6 +308,8 @@ class AutoTrader:
         from src.execution.risk_guard import RiskGuard as _RiskGuard
 
         self.risk_guard = risk_guard if risk_guard is not None else _RiskGuard()
+        # 평가금액(Mark-to-Market) 계산용 시세 조회 — 실행 단위로 캐시해 중복 호출을 막는다.
+        self.price_lookup = CachingPriceLookup(price_lookup or yahoo_last_close)
 
     def _resolve_config(self, item: WatchlistItem) -> TradingConfig:
         """종목에 적용할 TradingConfig를 결정한다.
@@ -435,15 +442,22 @@ class AutoTrader:
                 # ── RiskGuard 최종 검사 (Kill Switch / 낙폭 / 주문 크기) ──
                 # AI 판단과 독립적으로 동작하는 마지막 방어선. 실전 전환 시에도
                 # 동일 코드가 실돈을 보호한다.
-                holdings_cost = sum(
-                    float(h.get("qty", 0)) * float(h.get("avg_price", 0))
-                    for h in book["holdings"].values()
+                # 낙폭은 "평가금액" 기준으로 계산한다. 원가 기준이면 한 번 손실 난 카테고리가
+                # 시세가 회복돼도 영구 차단된다 (2026-09 SOFI 사고 이후 미국 주식 143건 차단).
+                valuation = value_book(
+                    book, item.category, self.price_lookup,
+                    overrides={item.display_symbol: price},
                 )
+                if valuation.cost_fallback_symbols:
+                    logger.warning(
+                        f"[{item.category}] 시세 조회 실패로 원가 평가: "
+                        f"{', '.join(valuation.cost_fallback_symbols)}"
+                    )
                 verdict = self.risk_guard.check_buy(
                     amount=amount,
                     available_cash=book["cash"],
                     initial_balance=sp.INITIAL_BALANCE,
-                    current_total=book["cash"] + holdings_cost,
+                    current_total=valuation.total,
                     allow_full_cash=is_forced,  # 강제매수(전액 소진 정책)는 비중 상한 면제
                 )
                 if not verdict.allowed:
@@ -482,6 +496,7 @@ class AutoTrader:
             종목별 TradeDecision 리스트.
         """
         state: PortfolioState = {}
+        self.price_lookup.clear()
         decisions = []
         for item in self.watchlist:
             decision = self.run_once(state, item)
