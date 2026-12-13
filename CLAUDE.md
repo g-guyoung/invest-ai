@@ -34,13 +34,18 @@
 ```
 src/
  ├── fetcher/       # 데이터 수집기 (binance_fetcher.py, yahoo_fetcher.py, fetcher_registry.py, base_fetcher.py)
- ├── engine/        # AI 분석 엔진 (indicators.py, base_analyzer.py, claude_analyzer.py, market_profiles.py)
+ ├── engine/        # AI 분석 엔진 (indicators, base_analyzer, prompting(공통 프롬프트·신뢰도 루브릭),
+ │                  #   llm_analyzer(템플릿), claude_analyzer, http_analyzers(GPT·Gemini·로컬), ensemble_analyzer, market_profiles)
  ├── common/        # 공통 유틸 (retry.py, env_loader.py — .env/Streamlit secrets 통합 로더)
  ├── trading/       # auto_trader.py, deployment_pacing.py, auto_trader_logger.py
  ├── execution/     # base_broker / paper_broker / risk_guard / broker_factory (실전 전환 3중 잠금)
  │                  # upbit_broker(암호화폐) / kis_broker(한국·미국 주식, 모의투자 기본) / market_hours
  ├── database/      # Supabase 연동 (supabase_client.py) — 실사용 중
- ├── portfolio/     # 가상 포트폴리오 + Repository Pattern (session / supabase)
+ ├── portfolio/     # 가상 포트폴리오 + Repository Pattern (session / supabase) + valuation(평가금액)
+ ├── backtest/      # engine(벡터화·walk-forward·Calmar/PF/Expectancy) + monte_carlo
+ ├── strategy/      # 규칙 전략(돌파·EMA·RSI) + screener
+ ├── notification/  # Slack·Discord·Telegram 알림 (NOTIFY_* 환경변수)
+ ├── monitoring/    # heartbeat — data/heartbeat.json + `--check` 헬스체크
  └── ui/            # Streamlit 대시보드 (실 사용 화면)
       ├── streamlit_app.py   # 메인 앱 — Streamlit Cloud 배포 대상
       ├── symbol_catalog.py  # 자유 검색 심볼 정규화 (고정 목록 없음)
@@ -51,7 +56,10 @@ data/
 docs/              # ARCHITECTURE.md, DATABASE_SCHEMA.md, DEPLOYMENT_GUIDE.md, PHASE_6_DESIGN.md,
                    # IMPROVEMENT_CHECKLIST.md, reference/(학교 과제 기획서·프로토타입)
 scripts/           # init_db.sql, analyze_auto_trading.py, go_live_report.py, repair_*.sql(1회성 복구)
-.github/workflows/ # auto_trade.yml(매일 자동매매+분석 요약+keepalive), tests.yml(CI)
+.github/workflows/ # auto_trade.yml(매일 자동매매+분석 요약+keepalive), tests.yml(CI: ruff·mypy·pytest·docker), backtest_btc.yml
+pyproject.toml     # ruff / mypy / pytest 설정 (품질 기준 — CI가 강제)
+Dockerfile, docker-compose.yml
+CHANGELOG.md, docs/adr/   # 변경 이력, 설계 결정 기록
 .streamlit/        # config.toml, secrets.toml(로컬 전용, .gitignore 처리됨)
 README.md
 PROGRESS.md        # 최신 현황 스냅샷 (가장 먼저 볼 문서)
@@ -84,7 +92,7 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
 예: `INVEST AI (Binance 수집기 구현)`, `INVEST AI (AI 분석 엔진 설계)`.
 (대화 제목을 직접 바꾸는 기능이 없는 환경이라면, 응답 맨 앞에 추천 제목을 `제목: INVEST AI (주제)` 형식으로 먼저 안내한다.)
 
-## 6. 현재 진행 상황 (2026-11-03 기준)
+## 6. 현재 진행 상황 (2026-12-14 기준)
 
 > 요약은 `PROGRESS.md`가 최신본이다. 아래는 Part별 상세 이력.
 
@@ -237,13 +245,22 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
     + `src/strategy/screener.py`(유동성·가격 필터 + 신규 돌파 → 상위 10개). 최대 보유 5종목,
     봇이 산 종목(`owned`)만 매도 — 수동 보유 종목 보호. `KIS_*_MODE=list`면 지정 종목만.
 
-### 다음 할 일 (Phase 6 진입 — 2026-11-03 갱신)
+- **2026-12-14 미완성 항목 전수 정리** (PR #1·#2 병합 포함)
+  - 품질: `pyproject.toml`(ruff/mypy/pytest), ruff 346→0, mypy 26→0, CI에 린트·타입·커버리지·Docker 빌드.
+  - Phase 6: RiskGuard 낙폭 **평가금액 기준**(`src/portfolio/valuation.py`), 백테스트 Calmar·PF·Expectancy + Monte Carlo.
+  - AI 신뢰도 캘리브레이션: `src/engine/prompting.py` 루브릭 + 근거 개수, 리포트 쏠림 경고.
+  - Phase 7: `LLMAnalyzer` 템플릿 + GPT/Gemini/로컬 LLM + `EnsembleAnalyzer`, `AI_PROVIDERS`(기본 claude).
+  - Phase 8: 알림(Slack·Discord·Telegram) + 하트비트 헬스체크, 자동매매 실행 후 자동 보고.
+  - Phase 9: Dockerfile·compose (로컬 빌드·healthy 확인).
+  - pytest **468 passed**, 커버리지 83%. 설계 결정은 `docs/adr/`.
 
-1. (사용자) SOFI 복구 SQL 실행 → `python scripts/go_live_report.py`로 최종 성과 확인
-2. AI 신뢰도 캘리브레이션 — 0.55 쏠림 해소 (프롬프트 개선 + 분포 회귀 테스트)
-3. RiskGuard 낙폭을 원가 기준 → 평가금액 기준으로 변경 (원가 기준은 손실 후 영구 차단됨)
-4. 백테스트 엔진 — AI 신호 / 규칙 신호 / Buy&Hold 비교
-5. 캠페인 종료 후 운용 정책 결정 (계속 / 리셋 후 2차 / 중단)
+### 다음 할 일 (2026-12-14 갱신)
+
+1. (사용자) **Anthropic 크레딧 충전** — 11/25부터 분석 전부 실패 중. 충전 후 Actions 수동 실행으로 확인.
+2. (사용자) SOFI 복구 SQL 실행 → `python scripts/go_live_report.py`로 최종 성과 확인
+3. (사용자, 선택) 알림 Secrets(`NOTIFY_WEBHOOK_URL` 또는 `TELEGRAM_*`), 멀티 AI 키 + `AI_PROVIDERS` 변수
+4. 크레딧 충전 후 1~2주 로그로 신뢰도 분포 확인 (쏠림 경고가 사라지는지)
+5. 캠페인 종료 후 운용 정책 결정 (계속 / 리셋 후 2차 / 중단), Supabase RLS(다중 사용자 단계)
 
 ### (이력) Phase 5 Part 4 당시의 다음 할 일 (Phase 5 Part 4 마무리 — 완료, 1개월 강제 소진 운영 관찰 단계)
 

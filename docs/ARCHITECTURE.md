@@ -259,3 +259,29 @@ Phase 5 설계를 아래 FigJam 보드에 시각화해 두었다 (시스템 아�
 새 방향을 정할 때마다 이 보드를 계속 갱신한다 (CLAUDE.md 9번 항목 참고).
 
 - https://www.figma.com/board/1jZsBJwmNW6I6i4orviKNZ
+
+
+---
+
+## 2026-12-14 추가 구성요소
+
+```
+                 ┌──────────────── src/engine ────────────────┐
+OHLCV+지표 ─▶ prompting.build_analysis_prompt (신뢰도 루브릭)   │
+                 │   LLMAnalyzer (검증→재시도→파싱, Template)     │
+                 │    ├─ ClaudeAnalyzer        (anthropic SDK)   │
+                 │    ├─ OpenAICompatibleAnalyzer (GPT/Ollama)    │
+                 │    └─ GeminiAnalyzer        (REST)             │
+                 │   EnsembleAnalyzer (가중 투표) ◀─ create_analyzer(AI_PROVIDERS)
+                 └──────────────────────┬─────────────────────┘
+                                        ▼
+AutoTrader ─▶ valuation.value_book (평가금액) ─▶ RiskGuard ─▶ session_portfolio/Supabase
+     │
+     └─▶ monitoring.heartbeat.write_heartbeat ─▶ data/heartbeat.json ─▶ `--check` (종료코드)
+     └─▶ notification.build_notifier_from_env ─▶ Slack / Discord / Telegram
+
+backtest.engine ─▶ BacktestResult(+Calmar·PF·Expectancy·trade_returns) ─▶ monte_carlo_trades
+Dockerfile / docker-compose: dashboard · auto-trader(jobs) · healthcheck(jobs)
+```
+
+설계 결정 기록: `docs/adr/0001-mark-to-market-drawdown.md`, `docs/adr/0002-multi-ai-ensemble.md`.
