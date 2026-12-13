@@ -1,6 +1,6 @@
 name: Tests
 
-# push / PR마다 전체 pytest 스위트를 실행한다 (외부 API는 모두 mock).
+# push / PR마다 린트(ruff) → 타입 검사(mypy) → 전체 pytest를 실행한다 (외부 API는 모두 mock).
 on:
   push:
     branches: [main]
@@ -11,14 +11,19 @@ permissions:
   contents: read
 
 jobs:
-  pytest:
+  quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: "3.13"
           cache: pip
-      - run: pip install -r requirements.txt
-      - run: python -m pytest -q
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Type check (mypy)
+        run: mypy
+      - name: Tests (pytest + coverage)
+        run: python -m pytest --cov=src --cov-report=term-missing:skip-covered
