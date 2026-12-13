@@ -1,5 +1,7 @@
 # INVEST AI — 로컬/서버 실행 구성 (Phase 9)
 # 사전 준비: cp .env.example .env 후 키 입력
+# data/는 이름 있는 볼륨(invest-data)에 저장 — 컨테이너의 비 root 사용자가 쓸 수 있고 재시작해도 유지된다.
+# 내용 확인: docker compose run --rm auto-trader ls -la /app/data
 services:
   dashboard:
     build: .
@@ -8,7 +10,7 @@ services:
     ports:
       - "8501:8501"
     volumes:
-      - ./data:/app/data
+      - invest-data:/app/data
     restart: unless-stopped
 
   # 하루 1회 실행용 (cron/작업 스케줄러에서 `docker compose run --rm auto-trader`)
@@ -17,7 +19,7 @@ services:
     build: .
     env_file: .env
     volumes:
-      - ./data:/app/data
+      - invest-data:/app/data
     command: ["python", "-m", "src.trading.auto_trader"]
     profiles: ["jobs"]
 
@@ -26,6 +28,9 @@ services:
     image: invest-ai:latest
     build: .
     volumes:
-      - ./data:/app/data
+      - invest-data:/app/data
     command: ["python", "-m", "src.monitoring.heartbeat", "--check", "--max-age-hours", "26"]
     profiles: ["jobs"]
+
+volumes:
+  invest-data:
