@@ -50,6 +50,10 @@ class BacktestResult:
         final_equity: 최종 자산.
         equity: 자산 곡선.
         returns: 봉별 전략 수익률 (비용 차감 후).
+        calmar: 칼마 비율 = CAGR ÷ |최대 낙폭| (낙폭 0이면 NaN).
+        profit_factor: 총이익 ÷ 총손실 (청산 거래 기준, 손실 없으면 inf, 거래 없으면 NaN).
+        expectancy: 거래 1회당 기대 수익률 = 청산 거래 수익률 평균 (거래 없으면 NaN).
+        trade_returns: 거래별 수익률 (미청산 포함) — Monte Carlo 입력.
     """
 
     total_return: float
@@ -63,6 +67,10 @@ class BacktestResult:
     final_equity: float
     equity: pd.Series = field(repr=False)
     returns: pd.Series = field(repr=False)
+    calmar: float = float("nan")
+    profit_factor: float = float("nan")
+    expectancy: float = float("nan")
+    trade_returns: list[float] = field(default_factory=list, repr=False)
 
     def summary(self) -> dict[str, float]:
         """리포트용 핵심 지표 dict (자산곡선 제외)."""
@@ -76,6 +84,9 @@ class BacktestResult:
             "win_rate": self.win_rate,
             "exposure": self.exposure,
             "final_equity": self.final_equity,
+            "calmar": self.calmar,
+            "profit_factor": self.profit_factor,
+            "expectancy": self.expectancy,
         }
 
 
@@ -145,6 +156,8 @@ def _build_result(
     trade_returns = _trade_returns(strat_ret, held)
     closed = trade_returns[:-1] if (len(held) and held.iloc[-1] > 0 and trade_returns) else trade_returns
     win_rate = float(np.mean([r > 0 for r in closed])) if closed else float("nan")
+    calmar = float(cagr) / abs(max_dd) if max_dd < 0 and math.isfinite(cagr) else float("nan")
+    profit_factor, expectancy = _trade_stats(closed)
 
     return BacktestResult(
         total_return=total_return,
@@ -158,7 +171,32 @@ def _build_result(
         final_equity=float(equity.iloc[-1]),
         equity=equity,
         returns=strat_ret,
+        calmar=calmar,
+        profit_factor=profit_factor,
+        expectancy=expectancy,
+        trade_returns=list(trade_returns),
     )
+
+
+def _trade_stats(closed: list[float]) -> tuple[float, float]:
+    """청산 거래 수익률로 (profit_factor, expectancy)를 계산한다.
+
+    Parameters:
+        closed: 청산 완료 거래별 수익률.
+
+    Returns:
+        (총이익/총손실, 평균 수익률). 거래가 없으면 (NaN, NaN), 손실 거래가 없으면 PF=inf.
+
+    Examples:
+        >>> _trade_stats([0.1, -0.05])
+        (2.0, 0.025)
+    """
+    if not closed:
+        return float("nan"), float("nan")
+    gains = sum(r for r in closed if r > 0)
+    losses = -sum(r for r in closed if r < 0)
+    pf = gains / losses if losses > 0 else (math.inf if gains > 0 else float("nan"))
+    return round(pf, 10), round(float(np.mean(closed)), 10)
 
 
 def _trade_returns(strat_ret: pd.Series, held: pd.Series) -> list[float]:
