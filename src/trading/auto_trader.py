@@ -85,6 +85,8 @@ from src.engine.indicators import add_indicators
 from src.engine.market_profiles import MarketProfile, get_profile
 from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.fetcher_registry import FetcherRegistry
+from src.monitoring.heartbeat import write_heartbeat
+from src.notification.notifier import Alert, AlertLevel, BaseNotifier, build_notifier_from_env
 from src.portfolio import session_portfolio as sp
 from src.portfolio.constants import PortfolioState
 from src.portfolio.valuation import CachingPriceLookup, PriceLookup, value_book, yahoo_last_close
@@ -564,7 +566,10 @@ def main() -> int:
         f"(그 중 강제매수 {forced}건)"
     )
 
-    if all_analyses_failed(decisions):
+    failed = all_analyses_failed(decisions)
+    report_run(decisions, failed=failed)
+
+    if failed:
         logger.error(
             "모든 종목 분석이 실패했습니다 (첫 오류: %s). "
             "AI API 크레딧 잔액과 API 키(ANTHROPIC_API_KEY 등)를 확인하세요.",
@@ -572,6 +577,63 @@ def main() -> int:
         )
         return 1
     return 0
+
+
+def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str, dict[str, int], str]:
+    """실행 결과를 하트비트 상태·수치·알림 본문으로 요약한다 (순수 함수).
+
+    Parameters:
+        decisions: run_all() 결과.
+        failed: 전부 실패 여부 (all_analyses_failed).
+
+    Returns:
+        (status, details, body) — status는 "ok"/"degraded"/"failed".
+
+    Examples:
+        >>> summarize_run([], failed=False)[0]
+        'ok'
+    """
+    errors = [d for d in decisions if d.error]
+    details = {
+        "analyzed": len(decisions),
+        "executed": sum(1 for d in decisions if d.executed),
+        "forced": sum(1 for d in decisions if d.forced),
+        "errors": len(errors),
+    }
+    status = "failed" if failed else ("degraded" if errors else "ok")
+    lines = [
+        f"분석 {details['analyzed']}건 · 체결 {details['executed']}건 · 오류 {details['errors']}건",
+        *(
+            f"- {d.item.display_symbol}: {getattr(d.signal, 'value', '-')} → {d.message}"
+            for d in decisions if d.executed
+        ),
+    ]
+    if errors:
+        lines.append(f"첫 오류: {errors[0].item.display_symbol} — {errors[0].error}")
+    return status, details, "\n".join(lines)
+
+
+def report_run(decisions: list[TradeDecision], *, failed: bool, notifier: BaseNotifier | None = None) -> None:
+    """하트비트를 기록하고 알림을 보낸다 (실패해도 예외를 던지지 않음).
+
+    Parameters:
+        decisions: run_all() 결과.
+        failed: 전부 실패 여부.
+        notifier: 알림기 (생략 시 환경변수로 생성, 미설정이면 아무것도 안 보냄).
+    """
+    status, details, body = summarize_run(decisions, failed=failed)
+    try:
+        write_heartbeat("auto_trader", status, details)
+    except OSError as exc:
+        logger.warning(f"하트비트 기록 실패: {exc}")
+
+    level = {"ok": AlertLevel.INFO, "degraded": AlertLevel.WARNING, "failed": AlertLevel.CRITICAL}[status]
+    title = {
+        "ok": "자동매매 실행 완료",
+        "degraded": "자동매매 일부 종목 실패",
+        "failed": "자동매매 전부 실패 — API 크레딧/키 확인 필요",
+    }[status]
+    (notifier or build_notifier_from_env()).send(Alert(level, title, body))
 
 
 if __name__ == "__main__":
