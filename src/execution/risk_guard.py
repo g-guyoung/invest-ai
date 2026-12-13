@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 리스크 가드 (Risk Guard) — 실전 투입 전 필수 안전장치.
 
@@ -25,7 +24,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +73,8 @@ class RiskGuard:
 
     def __init__(
         self,
-        limits: Optional[RiskLimits] = None,
-        kill_switch_file: Optional[Path] = None,
+        limits: RiskLimits | None = None,
+        kill_switch_file: Path | None = None,
     ) -> None:
         self.limits = limits or RiskLimits()
         self.kill_switch_file = kill_switch_file or KILL_SWITCH_FILE
@@ -110,7 +108,17 @@ class RiskGuard:
         return RiskVerdict(True)
 
     def check_drawdown(self, initial_balance: float, current_total: float) -> RiskVerdict:
-        """초기자금 대비 최대 낙폭 한도 검사."""
+        """초기자금 대비 최대 낙폭 한도 검사.
+
+        Args:
+            initial_balance: 카테고리 초기 자금.
+            current_total: 현재 총자산 — 반드시 **평가금액 기준**(현금 + 보유수량 × 현재가)을
+                넘긴다. 원가 기준을 넘기면 시세가 회복돼도 낙폭이 줄지 않아 영구 차단된다.
+                (src.portfolio.valuation.value_book 참고)
+
+        Returns:
+            RiskVerdict.
+        """
         if initial_balance <= 0:
             return RiskVerdict(False, "초기 자금이 0 이하 — 설정 오류")
         drawdown = (initial_balance - current_total) / initial_balance
@@ -161,7 +169,7 @@ class RiskGuard:
         available_cash: float,
         initial_balance: float,
         current_total: float,
-        day_start_total: Optional[float] = None,
+        day_start_total: float | None = None,
         orders_today: int = 0,
         allow_full_cash: bool = False,
     ) -> RiskVerdict:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 포트폴리오 공통 상수.
 
@@ -9,6 +8,13 @@
 """
 
 from __future__ import annotations
+
+from collections.abc import MutableMapping
+from typing import Any
+
+#: 포트폴리오 상태 저장소 타입. plain dict와 Streamlit `st.session_state`(SessionStateProxy)를
+#: 모두 받기 위해 dict 대신 MutableMapping으로 선언한다.
+PortfolioState = MutableMapping[Any, Any]
 
 INITIAL_BALANCE = 1_000_000.0
 

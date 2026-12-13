@@ -1,0 +1,54 @@
+# INVEST AI — 도구 설정 (ruff / mypy / pytest)
+# 실행: ruff check . && ruff format --check . && mypy && pytest
+
+[project]
+name = "invest-ai"
+version = "0.6.0"
+description = "AI 투자 분석·자동매매 플랫폼 (한국/미국 주식 + 암호화폐)"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["docs/reference", ".devcontainer"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",   # pycodestyle / pyflakes
+    "I",             # isort
+    "UP",            # pyupgrade
+    "B",             # bugbear
+    "BLE",           # blind except (의도된 경우 noqa + 사유)
+    "SIM",           # simplify
+    "RUF",           # ruff 고유 규칙
+]
+ignore = [
+    "E501",    # 줄 길이는 formatter에 맡김 (한국어 문자열 폭 문제)
+    "E402",    # `python src/...` 단독 실행을 위해 sys.path 설정 후 import 하는 관례
+    "RUF001",  # 한국어 문서의 전각/유사 문자 허용
+    "RUF002",
+    "RUF003",
+    "SIM108",  # 삼항 연산자 강제하지 않음 (가독성 우선)
+    "UP042",   # str+Enum → StrEnum 전환은 직렬화 영향 검토 후 별도 진행
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011", "RUF012", "BLE001"]
+# 외부 경계(DB·UI·secrets)는 어떤 예외든 로그 후 안전하게 폴백하는 것이 의도된 설계다.
+"src/database/supabase_client.py" = ["BLE001"]
+"src/ui/**" = ["BLE001"]
+"src/common/env_loader.py" = ["BLE001"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["src", "scripts"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

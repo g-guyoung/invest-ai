@@ -4,6 +4,8 @@ name: AI Auto Trading (Paper Trading)
 # GitHub Actions cron으로 매일 자동매매 엔진(src/trading/auto_trader.py)을 실행한다.
 #
 # 필요한 저장소 Secrets: ANTHROPIC_API_KEY / SUPABASE_URL / SUPABASE_KEY
+# (선택) 멀티 AI: OPENAI_API_KEY / GEMINI_API_KEY + 저장소 Variables의 AI_PROVIDERS (예: claude,gemini)
+# (선택) 알림: NOTIFY_WEBHOOK_URL 또는 TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
 #
 # 2026-11-03 정비:
 #   - 성과 분석을 같은 job 안으로 통합 (기존 analyze_trading.yml은 별도 러너라
@@ -45,6 +47,12 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_PROVIDERS: ${{ vars.AI_PROVIDERS || 'claude' }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m src.trading.auto_trader
 
       - name: Analyze this run (→ Summary 탭)

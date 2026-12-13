@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Supabase 기반 포트폴리오 저장소 (영구 저장, Phase 5 Part 3).
 
@@ -22,11 +21,10 @@ Supabase 기반 포트폴리오 저장소 (영구 저장, Phase 5 Part 3).
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from src.database.supabase_client import SupabaseClient
 from src.portfolio.base_repository import PortfolioRepository
-from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE
+from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE, PortfolioState
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +35,7 @@ class SupabasePortfolioRepository(PortfolioRepository):
     """Supabase(PostgreSQL)에 현금/보유종목/거래내역을 영구 저장하는 저장소."""
 
     def __init__(
-        self, client: Optional[SupabaseClient] = None, user_id: int = DEFAULT_USER_ID
+        self, client: SupabaseClient | None = None, user_id: int = DEFAULT_USER_ID
     ) -> None:
         """SupabasePortfolioRepository를 초기화한다.
 
@@ -57,7 +55,7 @@ class SupabasePortfolioRepository(PortfolioRepository):
         """Supabase 연결 상태를 확인한다 (repository_factory의 폴백 판단에 사용)."""
         return self.client.health_check()
 
-    def load_into(self, session_state: dict) -> None:
+    def load_into(self, session_state: PortfolioState) -> None:
         """Supabase에서 카테고리별 현금/보유종목/최근 거래내역을 읽어 온다.
 
         지갑이 아직 없는 카테고리는 초기 자금으로 새로 만든다 (최초 1회).
@@ -110,9 +108,9 @@ class SupabasePortfolioRepository(PortfolioRepository):
         amount: float,
         book: dict,
         source: str = "MANUAL",
-        ai_signal: Optional[str] = None,
-        ai_confidence: Optional[float] = None,
-        ai_reason: Optional[str] = None,
+        ai_signal: str | None = None,
+        ai_confidence: float | None = None,
+        ai_reason: str | None = None,
     ) -> None:
         """현금 잔액 / 보유종목 / 거래내역을 Supabase에 반영한다.
 

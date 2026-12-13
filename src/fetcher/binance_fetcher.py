@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Binance 공개 REST API를 이용한 OHLCV 데이터 수집기.
 
@@ -15,10 +14,9 @@ Binance 공개 REST API를 이용한 OHLCV 데이터 수집기.
 
 from __future__ import annotations
 
-import sys
 import logging
+import sys
 from pathlib import Path
-from typing import Optional
 
 # 이 파일을 `python src/fetcher/binance_fetcher.py`처럼 직접 실행하면
 # 파이썬이 프로젝트 루트를 sys.path에 넣어주지 않아 `config` 모듈을
@@ -33,9 +31,9 @@ import requests
 
 from config.settings import (
     BINANCE_BASE_URL,
-    DEFAULT_MAX_RETRIES,
-    DEFAULT_BACKOFF_SECONDS,
     DATA_DIR,
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
 )
 from src.common.retry import retry_with_backoff
 from src.fetcher.base_fetcher import BaseFetcher, FetcherError
@@ -74,7 +72,7 @@ class BinanceFetcher(BaseFetcher):
         base_url: str = BINANCE_BASE_URL,
         max_retries: int = DEFAULT_MAX_RETRIES,
         backoff_seconds: float = DEFAULT_BACKOFF_SECONDS,
-        session: Optional[requests.Session] = None,
+        session: requests.Session | None = None,
     ) -> None:
         """BinanceFetcher를 초기화한다.
 
@@ -124,7 +122,7 @@ class BinanceFetcher(BaseFetcher):
             ) from exc
         except BinanceFetcherError:
             raise
-        except Exception as exc:  # noqa: BLE001 - 예상 밖 오류도 호출자에겐 일관된 타입으로
+        except Exception as exc:
             # 세션/네트워크 계층에서 어떤 예외가 오든, 호출자는 BinanceFetcherError
             # 하나만 처리하면 되도록 통일한다 (예외 타입 계약 유지).
             raise BinanceFetcherError(f"Binance API 요청 중 예상치 못한 오류: {exc}") from exc
@@ -134,8 +132,8 @@ class BinanceFetcher(BaseFetcher):
         symbol: str,
         interval: str = "1d",
         limit: int = 500,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         BaseFetcher 인터페이스 구현.
@@ -182,8 +180,8 @@ class BinanceFetcher(BaseFetcher):
         symbol: str,
         interval: str = "1d",
         limit: int = 500,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
     ) -> pd.DataFrame:
         """Binance klines(OHLCV) 데이터를 수집하여 DataFrame으로 반환한다.
 

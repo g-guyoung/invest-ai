@@ -1,10 +1,9 @@
-# -*- coding: utf-8 -*-
 """LiveBtcBot 단위 테스트 — 진짜 DonchianBreakout + 가짜 브로커 (네트워크/실돈 없음)."""
 
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -13,7 +12,6 @@ from src.execution.base_broker import BrokerError, OrderResult, OrderSide
 from src.execution.risk_guard import RiskGuard
 from src.strategy.rule_strategies import DonchianBreakout
 from src.trading.live_btc_bot import LiveBotConfig, LiveBtcBot, drop_incomplete_candle
-
 
 # ---------- 합성 가격 데이터 (Donchian 20/10 기준) ----------
 
@@ -46,7 +44,7 @@ def mk(tmp_path: Path, df=UPTREND, broker=None, kill: bool = False, **cfg_kw):
     cfg = LiveBotConfig(state_file=tmp_path / "s.json", log_file=tmp_path / "l.jsonl", **cfg_kw)
     ks = tmp_path / "KILL"
     if kill:
-        ks.write_text("x")
+        ks.write_text("x", encoding="utf-8")
     holder = {"df": df}
     bot = LiveBtcBot(
         broker=broker or FakeBroker(), strategy=DonchianBreakout(entry=20, exit=10), config=cfg,
@@ -181,8 +179,8 @@ def test_dry_run_does_not_count_orders_and_logs_without_secrets(tmp_path):
     bot = mk(tmp_path, broker=FakeBroker(dry_run=True))
     d = bot.run_once()
     assert d.dry_run and d.executed
-    assert json.loads((tmp_path / "s.json").read_text())["orders_today"] == 0
-    line = json.loads((tmp_path / "l.jsonl").read_text().splitlines()[-1])
+    assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["orders_today"] == 0
+    line = json.loads((tmp_path / "l.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert line["action"] == "BUY" and line["strategy"].startswith("돌파")
     assert "secret" not in json.dumps(line).lower()
 
@@ -200,5 +198,5 @@ def test_drop_incomplete_candle_removes_today_utc_bar():
         "open_time": pd.to_datetime(["2026-11-01", "2026-11-02", "2026-11-03"]),
         "close": [1.0, 2.0, 3.0],
     })
-    out = drop_incomplete_candle(df, now_utc=datetime(2026, 11, 3, 5, 0, tzinfo=timezone.utc))
+    out = drop_incomplete_candle(df, now_utc=datetime(2026, 11, 3, 5, 0, tzinfo=UTC))
     assert out["close"].tolist() == [1.0, 2.0]

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 환경변수 로더 (.env + Streamlit Cloud secrets 브릿지).
 
@@ -57,7 +56,7 @@ def load_environment() -> None:
 
         if hasattr(st, "secrets"):
             bridged_count = 0
-            for key in st.secrets.keys():
+            for key in st.secrets:
                 if key not in os.environ:
                     os.environ[key] = str(st.secrets[key])
                     bridged_count += 1

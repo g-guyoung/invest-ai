@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 1개월 강제 소진 페이싱(pacing) 모듈 (Phase 5 Part 3 확장).
 
@@ -27,7 +26,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Optional
 
 # ============================================================================
 # 캠페인 설정 — "1개월 내 100만원 소진" 실험의 기준값.
@@ -94,7 +92,7 @@ def compute_deployment_status(
     category: str,
     initial_balance: float,
     current_cash: float,
-    today: Optional[date] = None,
+    today: date | None = None,
     start_date: date = CAMPAIGN_START_DATE,
     duration_days: int = CAMPAIGN_DURATION_DAYS,
 ) -> DeploymentStatus:

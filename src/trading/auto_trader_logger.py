@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 자동매매 엔진 로깅 모듈 (Auto Trader Logging).
 
@@ -18,11 +17,27 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import ClassVar
 
 from src.trading.auto_trader import TradeDecision
 
 logger = logging.getLogger(__name__)
+
+
+def _signal_text(decision: TradeDecision) -> str:
+    """TradeDecision의 신호를 로그용 문자열로 변환한다.
+
+    Purpose:
+        str+Enum은 f-string에서 "Signal.BUY"로 찍히므로 `.value`를 명시적으로 꺼낸다.
+        분석 전에 실패한 종목은 신호가 없으므로 기존 로그 형식과 같게 "None"을 남긴다.
+
+    Parameters:
+        decision: 자동매매 판단 결과.
+
+    Returns:
+        "BUY" / "SELL" / "HOLD" 또는 "None".
+    """
+    return decision.signal.value if decision.signal is not None else "None"
 
 
 class AutoTraderLogger:
@@ -32,7 +47,7 @@ class AutoTraderLogger:
     JSON_FILE = Path(__file__).resolve().parents[2] / "data" / "auto_trading_log.json"
 
     # CSV 헤더
-    CSV_HEADERS = [
+    CSV_HEADERS: ClassVar[list[str]] = [
         "timestamp",
         "date",
         "time",
@@ -95,7 +110,7 @@ class AutoTraderLogger:
                         "category": d.item.category,
                         "symbol": d.item.display_symbol,
                         "name": d.item.name,
-                        "signal": d.signal.value if hasattr(d.signal, "value") else str(d.signal),
+                        "signal": _signal_text(d),
                         "confidence": f"{d.confidence:.2%}" if d.confidence else "",
                         "executed": "Yes" if d.executed else "No",
                         "forced": "Yes" if d.forced else "No",
@@ -122,7 +137,7 @@ class AutoTraderLogger:
                     "category": d.item.category,
                     "symbol": d.item.display_symbol,
                     "name": d.item.name,
-                    "signal": d.signal.value if hasattr(d.signal, "value") else str(d.signal),
+                    "signal": _signal_text(d),
                     "confidence": round(d.confidence, 4) if d.confidence else None,
                     "executed": d.executed,
                     "forced": d.forced,

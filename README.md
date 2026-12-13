@@ -1,92 +1,78 @@
-💰 투자 AI 프로젝트 (invest-ai)
+# 💰 INVEST AI (invest-ai)
 
-📌 프로젝트 개요
+한국 주식 · 미국 주식 · 암호화폐 데이터를 수집하고, AI(Claude · GPT · Gemini · 로컬 LLM)가 분석해
+**BUY / SELL / HOLD + 신뢰도 + 근거 + 위험도**를 만들고, 매일 페이퍼 트레이딩을 자동 실행하는 투자 플랫폼입니다.
+실전 매매(업비트 BTC, 한국투자증권 KIS 주식)는 준비돼 있지만 **기본값은 모의/드라이런이며 이중 잠금 없이는 실주문이 나가지 않습니다.**
 
-손실을 관리하면서 수익을 목표로 하는 AI 투자 분석 및 자동매매 플랫폼입니다.
+> 최신 현황은 [`PROGRESS.md`](PROGRESS.md), 변경 이력은 [`CHANGELOG.md`](CHANGELOG.md), 구조는 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-핵심 아이디어:
+## 무엇이 동작하나
 
-	•	Binance(암호화폐), Yahoo Finance(주식)에서 시장 데이터 수집
-	•	기술적 지표 계산 + Claude AI가 시장 분석
-	•	BUY / SELL / HOLD 신호 생성 (signal, confidence, reason, risk_score)
-	•	웹 대시보드에서 모니터링
-	•	최종 목표: 모의투자 → 실전 자동매매
+| 영역 | 내용 | 위치 |
+|---|---|---|
+| 데이터 수집 | Yahoo(한국 .KS·미국·암호화폐 -USD), Binance, 업비트 시세, KIS 종목 마스터 | `src/fetcher/`, `src/exchange/` |
+| 지표 | RSI·MACD·볼린저·이동평균·ATR·스토캐스틱 등 15+ | `src/engine/indicators.py` |
+| AI 분석 | 공통 프롬프트(신뢰도 루브릭) + Claude / OpenAI 호환(GPT·Ollama) / Gemini, **앙상블 투표** | `src/engine/` |
+| 자동매매(페이퍼) | 매일 09:30 KST GitHub Actions, 시장별 후보 풀, RiskGuard(평가금액 기준 낙폭) | `src/trading/auto_trader.py` |
+| 실전 준비 | 업비트 BTC 봇, KIS 주식 봇(전 종목 스크리너), Kill Switch, 이중 잠금 | `src/execution/`, `src/trading/live_*` |
+| 백테스트 | 벡터화 엔진, Walk-forward, Sharpe·Sortino·Calmar·PF·Expectancy, **Monte Carlo** | `src/backtest/` |
+| 모니터링 | Slack·Discord·Telegram 알림, 하트비트 헬스체크 | `src/notification/`, `src/monitoring/` |
+| 대시보드 | Streamlit (차트·AI 분석·포트폴리오), Streamlit Cloud 배포 | `src/ui/` |
+| 저장소 | Supabase(PostgreSQL) — 지갑·보유·거래 내역, 미설정 시 세션 폴백 | `src/portfolio/`, `src/database/` |
+| 배포 | Docker 이미지 + docker-compose(대시보드/자동매매/헬스체크) | `Dockerfile`, `docker-compose.yml` |
 
-🔧 기술 스택
+## 빠른 시작
 
-	•	언어: Python 3.11+
-	•	대시보드: Streamlit (현재), Flask (계획)
-	•	시장 데이터: Binance API, Yahoo Finance(yfinance), Alpha Vantage(일부)
-	•	AI 분석: Claude API (Anthropic)
-	•	데이터 저장: CSV/Parquet (현재), PostgreSQL + SQLAlchemy (계획)
-	•	버전관리: Git + GitHub
+```bash
+git pull
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env                                 # 키 입력 (ANTHROPIC_API_KEY 등)
 
-📁 현재 프로젝트 구조
+streamlit run src/ui/streamlit_app.py                # 대시보드
+python -m src.trading.auto_trader                    # 자동매매 1회 (페이퍼)
+python -m src.monitoring.heartbeat --check           # 마지막 실행 정상 여부
+python scripts/backtest_btc.py                       # BTC 전략 백테스트 + Monte Carlo
+```
 
-invest-ai/
-├─ src/
-│  ├─ fetcher/
-│  │  ├─ base_fetcher.py          # 수집기 추상 인터페이스
-│  │  ├─ binance_fetcher.py       # 암호화폐 데이터
-│  │  ├─ yahoo_fetcher.py         # 미국/한국/해외 주식, 지수
-│  │  ├─ alpha_vantage.py         # 미국 시장 확장 (통합 확인 필요)
-│  │  └─ data_source_registry.py  # 심볼 → 데이터 소스 자동 매핑
-│  ├─ engine/
-│  │  ├─ base_analyzer.py         # 분석기 추상 인터페이스
-│  │  ├─ claude_analyzer.py       # Claude 기반 신호 생성
-│  │  └─ indicators.py            # 기술적 지표 15개 이상
-│  └─ dashboard.py                # Streamlit 대시보드
-├─ tests/
-├─ data/
-├─ config/
-├─ README.md
-├─ requirements.txt
-├─ CLAUDE.md
-└─ .gitignore
+Docker:
 
-📊 진행 상황 (2026-11-03 기준)
+```bash
+docker compose up -d dashboard                       # http://localhost:8501
+docker compose run --rm auto-trader                  # 자동매매 1회
+docker compose run --rm healthcheck                  # 26시간 내 정상 실행 여부 (종료코드)
+```
 
-완료
+## 설정 (환경변수, `.env` / Streamlit Secrets / GitHub Secrets)
 
-	☑︎	아키텍처 설계, GitHub 저장소 생성
-	☑︎	데이터 수집: Binance / Yahoo Finance / 레지스트리
-	☑︎	기술적 지표 계산 (indicators.py)
-	☑︎	Claude 분석 엔진 (BUY/SELL/HOLD)
-	☑︎	Streamlit 대시보드
+| 이름 | 용도 |
+|---|---|
+| `ANTHROPIC_API_KEY` (`CLAUDE_MODEL` 선택) | Claude 분석 |
+| `AI_PROVIDERS` | `claude`(기본) / `openai` / `gemini` / `local` 쉼표 조합 — 2개 이상이면 앙상블 |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LOCAL_LLM_BASE_URL` | 추가 AI (없으면 자동 제외) |
+| `SUPABASE_URL`, `SUPABASE_KEY` | 포트폴리오 영구 저장 |
+| `NOTIFY_WEBHOOK_URL` 또는 `TELEGRAM_BOT_TOKEN`+`TELEGRAM_CHAT_ID` | 실행 결과·장애 알림 |
+| `UPBIT_*`, `KIS_*`, `LIVE_TRADING*` | 실전 매매 (기본 비활성, 런북 참고) |
 
-알려진 이슈
+전체 목록과 설명은 [`.env.example`](.env.example).
 
-	☐︎	dashboard.py: ClaudeAnalyzer를 base_analyzer에서 import하는 버그
-	•	수정: from src.engine.base_analyzer import AnalyzerError, Signal
-	•	수정: from src.engine.claude_analyzer import ClaudeAnalyzer
-	☐︎	Alpha Vantage 수집기 통합 여부 확인
+## 품질 기준
 
-다음 단계
+```bash
+ruff check .        # 린트
+mypy                # 타입 검사
+pytest --cov=src    # 테스트 (외부 API는 전부 mock)
+```
 
-	☐︎	대시보드 import 버그 수정
-	☐︎	백테스트
-	☐︎	모의투자(Paper Trading)
-	☐︎	PostgreSQL 연동
-	☐︎	스케줄 자동 실행 (cron)
-	☐︎	실전 비트코인 봇 (소액으로 시작)
+CI(`.github/workflows/tests.yml`)가 push·PR마다 위 세 가지와 Docker 빌드를 검사합니다.
 
-🖥️ 실행 환경 계획
+## 안전 원칙
 
-	1.	현재: 데스크탑 PC에서 실행 (무료, 가장 빠르게 검증 가능)
-	2.	이후: 클라우드 VPS로 이동 → 24시간 실행, 폰은 대시보드·알림 확인용
-	3.	코드는 동일하게 유지, 설정은 .env로만 분리
+- API 키·토큰은 코드에 쓰지 않고 환경변수로만 읽습니다 (`.env`는 Git 제외).
+- 실전 주문은 `LIVE_TRADING=true` **와** `LIVE_TRADING_CONFIRM=I_UNDERSTAND_THE_RISKS`가 모두 있어야만 나갑니다.
+- `data/KILL_SWITCH` 파일을 만들면 모든 신규 매수가 즉시 중단됩니다.
+- 실전 절차: [`docs/LIVE_TRADING_RUNBOOK.md`](docs/LIVE_TRADING_RUNBOOK.md)(BTC), [`docs/STOCK_TRADING_RUNBOOK.md`](docs/STOCK_TRADING_RUNBOOK.md)(주식).
 
-🔐 보안 원칙
+## 라이선스
 
-	•	API 키는 코드에 직접 쓰지 않고 .env에서만 읽기
-	•	.env는 .gitignore로 GitHub에 올리지 않기
-	•	실전 매매 전에는 반드시 모의투자로 검증
-
-👨‍💻 개발자
-
-	•	이름: 춘식 (규영)
-	•	목표: 손실 관리형 수익화 자동매매 시스템 구축
-
-📝 라이선스
-
-MIT License
+MIT License — 개발: 규영 (g-guyoung)

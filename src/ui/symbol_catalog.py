@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 심볼 정규화 유틸리티.
 
@@ -16,7 +15,6 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 # 참고용 회사명 매핑 (알려진 경우 표시용, 모르면 코드 그대로 표시)
 _KNOWN_KR_NAMES = {
@@ -48,7 +46,7 @@ CATEGORY_PLACEHOLDER = {
 }
 
 
-def normalize_symbol(raw_input: str, category: str) -> Optional[dict]:
+def normalize_symbol(raw_input: str, category: str) -> dict | None:
     """
     사용자 입력을 시장별 표준 심볼로 정규화한다.
 

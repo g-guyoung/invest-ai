@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """NaN 가격 방어 회귀 테스트 (2026-11-03).
 
 사고 경위: 2026-09-04 Yahoo가 SOFI 마지막 봉 종가를 NaN으로 반환 →
@@ -24,7 +23,8 @@ import pytest
 from src.engine.base_analyzer import AnalysisResult, BaseAnalyzer, Signal
 from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.yahoo_fetcher import YahooFetcher
-from src.portfolio import repository_factory, session_portfolio as sp
+from src.portfolio import repository_factory
+from src.portfolio import session_portfolio as sp
 from src.trading.auto_trader import AutoTrader, WatchlistItem
 from src.trading.deployment_pacing import CAMPAIGN_START_DATE
 

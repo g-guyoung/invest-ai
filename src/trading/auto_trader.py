@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 AI 자동 트레이딩 엔진 (Phase 5 Part 3).
 
@@ -74,7 +73,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -86,7 +85,11 @@ from src.engine.indicators import add_indicators
 from src.engine.market_profiles import MarketProfile, get_profile
 from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.fetcher_registry import FetcherRegistry
+from src.monitoring.heartbeat import write_heartbeat
+from src.notification.notifier import Alert, AlertLevel, BaseNotifier, build_notifier_from_env
 from src.portfolio import session_portfolio as sp
+from src.portfolio.constants import PortfolioState
+from src.portfolio.valuation import CachingPriceLookup, PriceLookup, value_book, yahoo_last_close
 from src.trading.deployment_pacing import (
     CAMPAIGN_DURATION_DAYS,
     CAMPAIGN_START_DATE,
@@ -96,6 +99,9 @@ from src.trading.deployment_pacing import (
     compute_deployment_status,
     pacing_adjusted_min_confidence,
 )
+
+if TYPE_CHECKING:
+    from src.execution.risk_guard import RiskGuard
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +189,7 @@ DEFAULT_WATCHLIST: list[WatchlistItem] = [pool[0] for pool in CANDIDATE_POOLS.va
 
 
 def build_daily_watchlist(
-    sample_size: int = 3, rng: Optional[random.Random] = None
+    sample_size: int = 3, rng: random.Random | None = None
 ) -> list[WatchlistItem]:
     """카테고리별 후보 풀에서 매번 다른 조합을 무작위로 추출한다.
 
@@ -197,7 +203,7 @@ def build_daily_watchlist(
     """
     rng = rng or random.Random()
     watchlist: list[WatchlistItem] = []
-    for category, pool in CANDIDATE_POOLS.items():
+    for pool in CANDIDATE_POOLS.values():
         k = min(sample_size, len(pool))
         watchlist.extend(rng.sample(pool, k))
     return watchlist
@@ -220,7 +226,7 @@ class TradingConfig:
     min_trade_amount: float = 10_000.0
 
     @classmethod
-    def from_profile(cls, profile: MarketProfile) -> "TradingConfig":
+    def from_profile(cls, profile: MarketProfile) -> TradingConfig:
         """MarketProfile의 리스크 파라미터로 TradingConfig를 만든다."""
         return cls(
             min_confidence=profile.min_confidence,
@@ -246,11 +252,11 @@ class TradeDecision:
     """
 
     item: WatchlistItem
-    signal: Optional[Signal] = None
-    confidence: Optional[float] = None
+    signal: Signal | None = None
+    confidence: float | None = None
     executed: bool = False
     message: str = ""
-    error: Optional[str] = None
+    error: str | None = None
     forced: bool = False
 
 
@@ -260,14 +266,15 @@ class AutoTrader:
     def __init__(
         self,
         analyzer: BaseAnalyzer,
-        config: Optional[TradingConfig] = None,
-        watchlist: Optional[list[WatchlistItem]] = None,
+        config: TradingConfig | None = None,
+        watchlist: list[WatchlistItem] | None = None,
         sample_size: int = 3,
-        rng: Optional[random.Random] = None,
-        today: Optional[date] = None,
+        rng: random.Random | None = None,
+        today: date | None = None,
         campaign_start_date: date = CAMPAIGN_START_DATE,
         campaign_duration_days: int = CAMPAIGN_DURATION_DAYS,
-        risk_guard: Optional["RiskGuard"] = None,
+        risk_guard: RiskGuard | None = None,
+        price_lookup: PriceLookup | None = None,
     ) -> None:
         """AutoTrader를 초기화한다.
 
@@ -285,6 +292,9 @@ class AutoTrader:
             campaign_start_date: 소진 캠페인 시작일. 기본값은 deployment_pacing의
                 CAMPAIGN_START_DATE(2026-08-04).
             campaign_duration_days: 소진 캠페인 전체 기간(일). 기본값 30일.
+            risk_guard: 매수 직전 최종 리스크 검사기. 생략 시 기본 한도.
+            price_lookup: (카테고리, 표시 심볼) → 현재가 함수. RiskGuard 낙폭 검사용
+                평가금액 계산에 쓴다. 생략 시 Yahoo 최근 종가 조회(실행 단위 캐시).
         """
         self.analyzer = analyzer
         self.config = config
@@ -300,6 +310,8 @@ class AutoTrader:
         from src.execution.risk_guard import RiskGuard as _RiskGuard
 
         self.risk_guard = risk_guard if risk_guard is not None else _RiskGuard()
+        # 평가금액(Mark-to-Market) 계산용 시세 조회 — 실행 단위로 캐시해 중복 호출을 막는다.
+        self.price_lookup = CachingPriceLookup(price_lookup or yahoo_last_close)
 
     def _resolve_config(self, item: WatchlistItem) -> TradingConfig:
         """종목에 적용할 TradingConfig를 결정한다.
@@ -333,7 +345,7 @@ class AutoTrader:
         pct = cfg.max_position_pct * (0.5 + 0.5 * scale)
         return cash * pct
 
-    def run_once(self, state: dict, item: WatchlistItem) -> TradeDecision:
+    def run_once(self, state: PortfolioState, item: WatchlistItem) -> TradeDecision:
         """종목 1개에 대해 분석 → 매매 판단 → 실행까지 한 번 수행한다.
 
         Args:
@@ -432,15 +444,22 @@ class AutoTrader:
                 # ── RiskGuard 최종 검사 (Kill Switch / 낙폭 / 주문 크기) ──
                 # AI 판단과 독립적으로 동작하는 마지막 방어선. 실전 전환 시에도
                 # 동일 코드가 실돈을 보호한다.
-                holdings_cost = sum(
-                    float(h.get("qty", 0)) * float(h.get("avg_price", 0))
-                    for h in book["holdings"].values()
+                # 낙폭은 "평가금액" 기준으로 계산한다. 원가 기준이면 한 번 손실 난 카테고리가
+                # 시세가 회복돼도 영구 차단된다 (2026-09 SOFI 사고 이후 미국 주식 143건 차단).
+                valuation = value_book(
+                    book, item.category, self.price_lookup,
+                    overrides={item.display_symbol: price},
                 )
+                if valuation.cost_fallback_symbols:
+                    logger.warning(
+                        f"[{item.category}] 시세 조회 실패로 원가 평가: "
+                        f"{', '.join(valuation.cost_fallback_symbols)}"
+                    )
                 verdict = self.risk_guard.check_buy(
                     amount=amount,
                     available_cash=book["cash"],
                     initial_balance=sp.INITIAL_BALANCE,
-                    current_total=book["cash"] + holdings_cost,
+                    current_total=valuation.total,
                     allow_full_cash=is_forced,  # 강제매수(전액 소진 정책)는 비중 상한 면제
                 )
                 if not verdict.allowed:
@@ -466,7 +485,7 @@ class AutoTrader:
         except (AnalyzerError, FetcherError) as exc:
             decision.error = str(exc)
             logger.error(f"{item.display_symbol} 자동매매 실패: {exc}")
-        except Exception as exc:  # noqa: BLE001 - 한 종목 실패가 전체를 막지 않도록 광범위 처리
+        except Exception as exc:
             decision.error = str(exc)
             logger.exception(f"{item.display_symbol} 자동매매 중 예상치 못한 오류")
 
@@ -478,7 +497,8 @@ class AutoTrader:
         Returns:
             종목별 TradeDecision 리스트.
         """
-        state: dict = {}
+        state: PortfolioState = {}
+        self.price_lookup.clear()
         decisions = []
         for item in self.watchlist:
             decision = self.run_once(state, item)
@@ -493,12 +513,38 @@ class AutoTrader:
         return decisions
 
 
-def main() -> None:
-    """CLI 진입점: 오늘의 감시 종목(시장별 후보 풀에서 무작위 추출)에 대해 자동매매를 1회 실행한다."""
+def all_analyses_failed(decisions: list[TradeDecision]) -> bool:
+    """이번 실행에서 모든 종목이 오류로 끝났는지 판별한다.
+
+    Purpose:
+        API 크레딧 소진·키 만료처럼 전체가 실패하는 장애를 "정상 종료(초록불)"로
+        숨기지 않기 위함. 2026-11-25부터 크레딧 부족으로 매일 45건이 실패했지만
+        워크플로는 성공으로 표시되어 6일간 아무도 몰랐다.
+
+    Parameters:
+        decisions: run_all()의 결과.
+
+    Returns:
+        decisions가 비어 있지 않고 전부 error가 있으면 True.
+
+    Examples:
+        >>> all_analyses_failed([])
+        False
+    """
+    return bool(decisions) and all(d.error for d in decisions)
+
+
+def main() -> int:
+    """CLI 진입점: 오늘의 감시 종목(시장별 후보 풀에서 무작위 추출)에 대해 자동매매를 1회 실행한다.
+
+    Returns:
+        프로세스 종료 코드. 모든 종목 분석이 실패하면 1 (GitHub Actions가 빨간불 +
+        실패 알림 메일을 보내도록), 그 외에는 0.
+    """
     logging.basicConfig(level=logging.INFO)
     load_environment()
 
-    from src.engine.claude_analyzer import ClaudeAnalyzer
+    from src.engine.ensemble_analyzer import create_analyzer
     from src.trading.auto_trader_logger import log_auto_trade_result
 
     watchlist = build_daily_watchlist(sample_size=3)
@@ -506,7 +552,8 @@ def main() -> None:
         "오늘의 감시 종목: " + ", ".join(f"{i.category}:{i.display_symbol}" for i in watchlist)
     )
 
-    trader = AutoTrader(analyzer=ClaudeAnalyzer(), watchlist=watchlist)
+    # AI_PROVIDERS 환경변수로 모델 선택 (기본 claude, 예: "claude,gemini"면 앙상블 투표)
+    trader = AutoTrader(analyzer=create_analyzer(), watchlist=watchlist)
     decisions = trader.run_all()
 
     # 📊 자동으로 CSV/JSON에 기록 (로그 저장)
@@ -519,6 +566,75 @@ def main() -> None:
         f"(그 중 강제매수 {forced}건)"
     )
 
+    failed = all_analyses_failed(decisions)
+    report_run(decisions, failed=failed)
+
+    if failed:
+        logger.error(
+            "모든 종목 분석이 실패했습니다 (첫 오류: %s). "
+            "AI API 크레딧 잔액과 API 키(ANTHROPIC_API_KEY 등)를 확인하세요.",
+            decisions[0].error,
+        )
+        return 1
+    return 0
+
+
+def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str, dict[str, int], str]:
+    """실행 결과를 하트비트 상태·수치·알림 본문으로 요약한다 (순수 함수).
+
+    Parameters:
+        decisions: run_all() 결과.
+        failed: 전부 실패 여부 (all_analyses_failed).
+
+    Returns:
+        (status, details, body) — status는 "ok"/"degraded"/"failed".
+
+    Examples:
+        >>> summarize_run([], failed=False)[0]
+        'ok'
+    """
+    errors = [d for d in decisions if d.error]
+    details = {
+        "analyzed": len(decisions),
+        "executed": sum(1 for d in decisions if d.executed),
+        "forced": sum(1 for d in decisions if d.forced),
+        "errors": len(errors),
+    }
+    status = "failed" if failed else ("degraded" if errors else "ok")
+    lines = [
+        f"분석 {details['analyzed']}건 · 체결 {details['executed']}건 · 오류 {details['errors']}건",
+        *(
+            f"- {d.item.display_symbol}: {getattr(d.signal, 'value', '-')} → {d.message}"
+            for d in decisions if d.executed
+        ),
+    ]
+    if errors:
+        lines.append(f"첫 오류: {errors[0].item.display_symbol} — {errors[0].error}")
+    return status, details, "\n".join(lines)
+
+
+def report_run(decisions: list[TradeDecision], *, failed: bool, notifier: BaseNotifier | None = None) -> None:
+    """하트비트를 기록하고 알림을 보낸다 (실패해도 예외를 던지지 않음).
+
+    Parameters:
+        decisions: run_all() 결과.
+        failed: 전부 실패 여부.
+        notifier: 알림기 (생략 시 환경변수로 생성, 미설정이면 아무것도 안 보냄).
+    """
+    status, details, body = summarize_run(decisions, failed=failed)
+    try:
+        write_heartbeat("auto_trader", status, details)
+    except OSError as exc:
+        logger.warning(f"하트비트 기록 실패: {exc}")
+
+    level = {"ok": AlertLevel.INFO, "degraded": AlertLevel.WARNING, "failed": AlertLevel.CRITICAL}[status]
+    title = {
+        "ok": "자동매매 실행 완료",
+        "degraded": "자동매매 일부 종목 실패",
+        "failed": "자동매매 전부 실패 — API 크레딧/키 확인 필요",
+    }[status]
+    (notifier or build_notifier_from_env()).send(Alert(level, title, body))
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

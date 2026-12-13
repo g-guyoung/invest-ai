@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Streamlit Multi-Market Investment Dashboard.
 
@@ -13,7 +12,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
-from datetime import datetime, timedelta
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -26,16 +25,16 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 # 환경변수/Secrets를 가장 먼저 로드한다 (이후 모든 모듈이 os.getenv로 값을 읽는다).
-from src.common.env_loader import load_environment, check_required_keys
+from src.common.env_loader import check_required_keys, load_environment
 
 load_environment()
 
-from src.fetcher.fetcher_registry import FetcherRegistry
-from src.engine.claude_analyzer import ClaudeAnalyzer
+from src.engine.ensemble_analyzer import create_analyzer
 from src.engine.market_profiles import get_profile
-from src.ui.symbol_catalog import CATEGORIES, CATEGORY_PLACEHOLDER, parse_symbol_list
-from src.ui.price_chart import build_price_chart
+from src.fetcher.fetcher_registry import FetcherRegistry
 from src.portfolio import session_portfolio as sp
+from src.ui.price_chart import build_price_chart
+from src.ui.symbol_catalog import CATEGORIES, CATEGORY_PLACEHOLDER, parse_symbol_list
 
 # ============================================================================
 # Streamlit Configuration
@@ -120,13 +119,12 @@ if not key_status["ANTHROPIC_API_KEY"]:
 
 st.title("📈 투자 AI - 멀티마켓 대시보드")
 
+data_dict: dict[str, Any] = {}
 if not symbol_infos:
     st.info(f"👈 사이드바에서 **{market_category}** 종목을 검색해 입력해주세요. (예: {CATEGORY_PLACEHOLDER[market_category]})")
-    data_dict = {}
 else:
     st.markdown(f"**시장:** {market_category} | **검색 종목:** {', '.join(i['symbol'] for i in symbol_infos)}")
 
-    data_dict = {}
     for info in symbol_infos:
         df = fetch_symbol_data(info["yahoo_symbol"], "1d", fetch_limit, None, None)
         if df is not None and not df.empty:
@@ -183,7 +181,7 @@ with tab2:
 
         with st.spinner("🔄 Claude AI로 분석 중..."):
             try:
-                analyzer = ClaudeAnalyzer()
+                analyzer = create_analyzer()  # AI_PROVIDERS로 모델 선택
                 market_context = get_profile(market_category).prompt_context
                 result = analyzer.analyze(
                     entry["df"][-50:], symbol=ai_symbol, market_context=market_context,
@@ -203,7 +201,7 @@ with tab2:
                 st.info(f"**분석 이유:**\n\n{result.reason}")
 
             except Exception as e:
-                st.error(f"❌ AI 분석 오류: {str(e)}")
+                st.error(f"❌ AI 분석 오류: {e!s}")
 
 # ============================================================================
 # Tab 3: 가상 포트폴리오 (페이퍼 트레이딩 MVP)

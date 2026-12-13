@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 규칙 기반 비트코인 전략 3종 + 기준선(Buy & Hold).
 
@@ -13,6 +12,8 @@
 
 from __future__ import annotations
 
+from typing import Any, ClassVar
+
 import pandas as pd
 
 from src.engine.indicators import calc_rsi
@@ -23,8 +24,8 @@ class BuyAndHold(BaseStrategy):
     """기준선: 처음부터 끝까지 들고 있기. 모든 전략은 이것을 이겨야 의미가 있다."""
 
     name = "BuyAndHold"
-    default_params: dict = {}
-    param_grid = [{}]
+    default_params: ClassVar[dict[str, Any]] = {}
+    param_grid: ClassVar[list[dict[str, Any]]] = [{}]
 
     def _positions(self, df: pd.DataFrame) -> pd.Series:
         return pd.Series(1.0, index=df.index)
@@ -34,8 +35,8 @@ class EmaTrend(BaseStrategy):
     """빠른 EMA가 느린 EMA 위에 있으면 보유, 아래면 현금."""
 
     name = "EMA추세"
-    default_params = {"fast": 20, "slow": 60}
-    param_grid = [
+    default_params: ClassVar[dict[str, Any]] = {"fast": 20, "slow": 60}
+    param_grid: ClassVar[list[dict[str, Any]]] = [
         {"fast": f, "slow": s} for f, s in [(10, 30), (20, 60), (20, 100), (50, 150), (50, 200)]
     ]
 
@@ -51,8 +52,8 @@ class DonchianBreakout(BaseStrategy):
     """직전 `entry`봉 최고가를 종가가 돌파하면 진입, 직전 `exit`봉 최저가를 이탈하면 청산."""
 
     name = "돌파"
-    default_params = {"entry": 20, "exit": 10}
-    param_grid = [
+    default_params: ClassVar[dict[str, Any]] = {"entry": 20, "exit": 10}
+    param_grid: ClassVar[list[dict[str, Any]]] = [
         {"entry": e, "exit": x} for e, x in [(20, 10), (30, 15), (55, 20), (55, 30), (100, 50)]
     ]
 
@@ -67,8 +68,8 @@ class RsiMeanReversion(BaseStrategy):
     """RSI가 `buy_below` 아래로 내려가면 진입, `sell_above` 위로 올라가면 청산."""
 
     name = "RSI역추세"
-    default_params = {"period": 14, "buy_below": 30, "sell_above": 55}
-    param_grid = [
+    default_params: ClassVar[dict[str, Any]] = {"period": 14, "buy_below": 30, "sell_above": 55}
+    param_grid: ClassVar[list[dict[str, Any]]] = [
         {"period": 14, "buy_below": b, "sell_above": s}
         for b, s in [(25, 50), (30, 55), (30, 65), (35, 60), (40, 70)]
     ]

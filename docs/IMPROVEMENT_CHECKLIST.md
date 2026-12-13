@@ -1,4 +1,4 @@
-# 개선 사항 체크리스트 (2026-08-29)
+# 개선 사항 체크리스트 (2026-08-29 작성, 2026-12-14 갱신)
 
 ## ✅ 현재 상태
 - Phase 5 Part 1-3: 거의 완료
@@ -12,8 +12,8 @@
 
 ### 1️⃣ 즉시 (1주일)
 - [ ] **API 키 만료 대비**: ANTHROPIC_API_KEY, GITHUB_TOKEN, SUPABASE_KEY 갱신 주기 설정
-- [ ] **모니터링 추가**: auto_trader 실행 결과 로깅 (매일 자동 매매 결과 기록)
-- [ ] **테스트 커버리지**: auto_trader.py 통합 테스트 작성 (현재 unit test만 있음)
+- [x] **모니터링 추가** (2026-12-14: 하트비트 + 알림): auto_trader 실행 결과 로깅 (매일 자동 매매 결과 기록)
+- [x] **테스트 커버리지** (2026-12-14: 468 tests, 83%): auto_trader.py 통합 테스트 작성 (현재 unit test만 있음)
 - [ ] **문서화**: 현재 실행 중인 자동매매 규칙 명확화 (deployment_pacing.py 규칙 문서화)
 
 ### 2️⃣ 단기 (2주일)
@@ -22,7 +22,7 @@
   - Daily Loss Limit 확인
   - Maximum Drawdown 추적
   
-- [ ] **백테스트 통합**
+- [x] **백테스트 통합** (2026-12-14: Calmar·PF·Expectancy·Monte Carlo)
   - 현재 AI 신호의 성과를 과거 데이터로 검증
   - Sharpe Ratio / Sortino Ratio 계산
   - Win Rate 분석
@@ -33,7 +33,7 @@
   - 위험도 지표 시각화
 
 ### 3️⃣ 중기 (1개월)
-- [ ] **다중 AI 지원 (Phase 7)**
+- [x] **다중 AI 지원 (Phase 7)** (2026-12-14: GPT·Gemini·로컬 LLM + 앙상블 투표)
   - GPT Analyzer 추가
   - Gemini Analyzer 추가
   - 로컬 LLM 지원
@@ -49,7 +49,7 @@
   - Auto Scaling 설정
 
 ### 4️⃣ 장기 (2-3개월)
-- [ ] **실거래 준비 (Phase 5 → 실거래 전환)**
+- [x] **실거래 준비 (Phase 5 → 실거래 전환)** (업비트·KIS 브로커 완료, 실전 활성화는 사용자 승인 필요)
   - 실제 브로커 API 연동 (업비트, 영웅문 등)
   - 주문 검증 및 재시도 로직
   - 거래세 / 슬리피지 계산
