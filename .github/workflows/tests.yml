@@ -27,3 +27,14 @@ jobs:
         run: mypy
       - name: Tests (pytest + coverage)
         run: python -m pytest --cov=src --cov-report=term-missing:skip-covered
+
+  docker:
+    # 컨테이너 이미지가 깨지지 않았는지 확인 (빌드 + import 스모크 테스트, push 없음)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build -t invest-ai:ci .
+      - name: Smoke test
+        run: docker run --rm invest-ai:ci python -c "import src.trading.auto_trader, src.engine.ensemble_analyzer, src.monitoring.heartbeat"

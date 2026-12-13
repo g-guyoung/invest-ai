@@ -1,0 +1,31 @@
+# INVEST AI — 로컬/서버 실행 구성 (Phase 9)
+# 사전 준비: cp .env.example .env 후 키 입력
+services:
+  dashboard:
+    build: .
+    image: invest-ai:latest
+    env_file: .env
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  # 하루 1회 실행용 (cron/작업 스케줄러에서 `docker compose run --rm auto-trader`)
+  auto-trader:
+    image: invest-ai:latest
+    build: .
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: ["python", "-m", "src.trading.auto_trader"]
+    profiles: ["jobs"]
+
+  # 마지막 자동매매가 26시간 안에 정상 실행됐는지 검사 (비정상이면 종료코드 1)
+  healthcheck:
+    image: invest-ai:latest
+    build: .
+    volumes:
+      - ./data:/app/data
+    command: ["python", "-m", "src.monitoring.heartbeat", "--check", "--max-age-hours", "26"]
+    profiles: ["jobs"]
