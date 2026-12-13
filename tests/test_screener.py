@@ -1,9 +1,8 @@
-# -*- coding: utf-8 -*-
 """StockScreener 테스트 (합성 일봉 — 네트워크 없음)."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -13,7 +12,7 @@ from src.fetcher.kis_master import UniverseItem
 from src.strategy.rule_strategies import DonchianBreakout
 from src.strategy.screener import ScreenerConfig, StockScreener
 
-AFTER_CLOSE = datetime(2026, 11, 27, 7, 0, tzinfo=timezone.utc)  # KST 16:00 금
+AFTER_CLOSE = datetime(2026, 11, 27, 7, 0, tzinfo=UTC)  # KST 16:00 금
 
 
 def bars(last_close: float, volume: float = 1_000_000, breakout: bool = True, n: int = 40) -> pd.DataFrame:

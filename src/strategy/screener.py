@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 전 종목 스크리너 — 시장 전체에서 "오늘 살 만한" 후보를 고른다.
 
@@ -21,10 +20,11 @@ from __future__ import annotations
 import json
 import logging
 import math
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -119,9 +119,9 @@ class StockScreener:
         strategy: BaseStrategy,
         config: ScreenerConfig,
         download_fn: Callable[[list[str]], dict[str, pd.DataFrame]] = yahoo_batch_download,
-        now_fn: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        now_fn: Callable[[], datetime] = lambda: datetime.now(UTC),
         today_fn: Callable[[], date] = date.today,
-        cache_dir: Optional[Path] = DEFAULT_CACHE_DIR,
+        cache_dir: Path | None = DEFAULT_CACHE_DIR,
     ) -> None:
         self.category = category
         self.strategy = strategy
@@ -131,12 +131,12 @@ class StockScreener:
         self._today_fn = today_fn
         self.cache_dir = cache_dir
 
-    def _cache_path(self, key: str) -> Optional[Path]:
+    def _cache_path(self, key: str) -> Path | None:
         if self.cache_dir is None:
             return None
         return self.cache_dir / f"screen_{key}_{self._today_fn().isoformat()}.json"
 
-    def evaluate(self, item: UniverseItem, df: pd.DataFrame) -> Optional[ScreenCandidate]:
+    def evaluate(self, item: UniverseItem, df: pd.DataFrame) -> ScreenCandidate | None:
         """종목 1개가 필터를 통과하면 후보를 반환한다 (순수 함수)."""
         cfg = self.config
         df = drop_incomplete_stock_candle(df, self.category, self._now_fn())
@@ -154,7 +154,7 @@ class StockScreener:
             return None
         return ScreenCandidate(item.symbol, item.yahoo_symbol, item.name, item.exchange, close, float(traded))
 
-    def screen(self, items: list[UniverseItem], cache_key: Optional[str] = None) -> list[ScreenCandidate]:
+    def screen(self, items: list[UniverseItem], cache_key: str | None = None) -> list[ScreenCandidate]:
         """후보 종목을 고른다 (cache_key가 있으면 같은 날 결과를 재사용).
 
         Returns:

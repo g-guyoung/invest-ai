@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 한국투자증권(KIS) Open API 주식 브로커 — 한국 주식 + 미국 주식.
 
@@ -42,12 +41,13 @@ import logging
 import math
 import re
 import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional
+from typing import Any
 
 from src.common.retry import retry_with_backoff
 from src.execution.base_broker import (
@@ -132,7 +132,7 @@ class KisCredentials:
         return f"KisCredentials(account=****{self.account_no[-2:]}-{self.product_code})"
 
     @classmethod
-    def from_values(cls, app_key: str, app_secret: str, account: str) -> "KisCredentials":
+    def from_values(cls, app_key: str, app_secret: str, account: str) -> KisCredentials:
         """"12345678-01" 또는 "1234567801" 형태의 계좌번호를 파싱해 생성한다.
 
         Raises:
@@ -250,16 +250,16 @@ class KisBroker(BaseBroker):
         max_order_krw: float = 500_000.0,
         max_order_usd: float = 500.0,
         us_slippage_pct: float = 0.005,
-        allowed_symbols: Optional[Iterable[str]] = None,
-        us_exchanges: Optional[dict[str, str]] = None,
+        allowed_symbols: Iterable[str] | None = None,
+        us_exchanges: dict[str, str] | None = None,
         enforce_market_hours: bool = True,
         us_cash_probe_symbol: str = "AAPL",
         session: Any = None,
         timeout: float = 10.0,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
-        now_fn: Optional[Callable[[], datetime]] = None,
-        token_cache_path: Optional[Path] = None,
+        now_fn: Callable[[], datetime] | None = None,
+        token_cache_path: Path | None = None,
         retry_backoff: float = 0.5,
         fill_poll_attempts: int = 5,
     ) -> None:
@@ -291,11 +291,11 @@ class KisBroker(BaseBroker):
         self._timeout = timeout
         self._sleep = sleep
         self._clock = clock
-        self._now_fn = now_fn or (lambda: datetime.now(timezone.utc))
+        self._now_fn = now_fn or (lambda: datetime.now(UTC))
         self._token_path = token_cache_path or (DEFAULT_TOKEN_DIR / f"kis_token_{self.env.value}.json")
         self._retry_backoff = retry_backoff
         self._fill_poll_attempts = fill_poll_attempts
-        self._token: Optional[str] = None
+        self._token: str | None = None
         self._token_expires_at: float = 0.0
         self._last_call: float = -1e9
         if session is None:
@@ -348,7 +348,7 @@ class KisBroker(BaseBroker):
                 "POST", BASE_URLS[self.env] + "/oauth2/tokenP",
                 json=body, headers={"content-type": "application/json"}, timeout=self._timeout,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise BrokerError(f"KIS 토큰 발급 통신 실패: {type(exc).__name__}") from exc
         data = self._json(resp)
         token = data.get("access_token") if isinstance(data, dict) else None
@@ -422,7 +422,7 @@ class KisBroker(BaseBroker):
         self._throttle()
         try:
             resp = self._session.request(method, BASE_URLS[self.env] + path, **kwargs)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise _TransientKisError(f"KIS 통신 실패({path}): {type(exc).__name__}") from exc
 
         status = getattr(resp, "status_code", 0)
@@ -623,14 +623,14 @@ class KisBroker(BaseBroker):
     # 주문
     # ------------------------------------------------------------------
 
-    def _fail(self, request: OrderRequest, message: str, order_id: Optional[str] = None) -> OrderResult:
+    def _fail(self, request: OrderRequest, message: str, order_id: str | None = None) -> OrderResult:
         logger.warning(f"[KisBroker] 주문 거부/미체결: {message}")
         return OrderResult(
             success=False, message=message, request=request,
             is_live=self.IS_LIVE and not self.dry_run, order_id=order_id,
         )
 
-    def _validate(self, request: OrderRequest) -> tuple[Optional[str], str]:
+    def _validate(self, request: OrderRequest) -> tuple[str | None, str]:
         """공통 사전 검증. (정규화된 종목코드, 실패 사유) — 코드가 None이면 거부."""
         try:
             code = normalize_stock_symbol(request.category, request.symbol)
@@ -644,7 +644,7 @@ class KisBroker(BaseBroker):
             return None, f"비정상 주문 금액({request.amount})"
         return code, ""
 
-    def _market_hours_note(self, category: str) -> Optional[str]:
+    def _market_hours_note(self, category: str) -> str | None:
         """장외면 사유 문자열, 장중이면 None."""
         if not self.enforce_market_hours or is_market_open(category, self._now_fn()):
             return None
@@ -721,7 +721,7 @@ class KisBroker(BaseBroker):
         return self._confirm_fill(request, code, order_id, qty, exch)
 
     def _build_order(
-        self, side: OrderSide, code: str, qty: int, price: float, exch: Optional[str]
+        self, side: OrderSide, code: str, qty: int, price: float, exch: str | None
     ) -> tuple[str, str, dict[str, str]]:
         """주문 API 경로/tr_id 키/본문을 만든다."""
         if exch is None:  # 한국 주식 — 시장가
@@ -740,7 +740,7 @@ class KisBroker(BaseBroker):
             },
         )
 
-    def _find_fill(self, code: str, order_id: str, exch: Optional[str]) -> tuple[float, float]:
+    def _find_fill(self, code: str, order_id: str, exch: str | None) -> tuple[float, float]:
         """주문번호의 (체결 수량, 평균 체결가)를 조회한다."""
         now = self._now_fn()
         if exch is None:
@@ -777,7 +777,7 @@ class KisBroker(BaseBroker):
         return 0.0, 0.0
 
     def _confirm_fill(
-        self, request: OrderRequest, code: str, order_id: str, qty: int, exch: Optional[str]
+        self, request: OrderRequest, code: str, order_id: str, qty: int, exch: str | None
     ) -> OrderResult:
         """체결을 폴링해 OrderResult로 만든다 (조회 실패는 '접수됨, 미확인'으로 처리)."""
         filled, avg = 0.0, 0.0

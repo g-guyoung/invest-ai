@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 src/portfolio/session_portfolio.py 에 대한 pytest 테스트.
 
@@ -11,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.portfolio import repository_factory, session_portfolio as sp
+from src.portfolio import repository_factory
+from src.portfolio import session_portfolio as sp
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +35,7 @@ CATEGORY = "🇰🇷 한국 주식"
 def test_buy_success_deducts_cash_and_adds_holding():
     state: dict = {}
 
-    ok, msg = sp.buy(state, CATEGORY, "005930", "삼성전자", 70000.0, 700000.0)
+    ok, _msg = sp.buy(state, CATEGORY, "005930", "삼성전자", 70000.0, 700000.0)
 
     assert ok is True
     book = state["portfolio"][CATEGORY]
@@ -62,7 +62,7 @@ def test_sell_partial_reduces_qty_and_keeps_holding():
     state: dict = {}
     sp.buy(state, CATEGORY, "005930", "삼성전자", 70000.0, 700000.0)  # 10주
 
-    ok, msg = sp.sell(state, CATEGORY, "005930", 80000.0, qty=4.0)
+    ok, _msg = sp.sell(state, CATEGORY, "005930", 80000.0, qty=4.0)
 
     book = state["portfolio"][CATEGORY]
     assert ok is True
@@ -74,7 +74,7 @@ def test_sell_all_removes_holding():
     state: dict = {}
     sp.buy(state, CATEGORY, "005930", "삼성전자", 70000.0, 700000.0)
 
-    ok, msg = sp.sell(state, CATEGORY, "005930", 80000.0)
+    ok, _msg = sp.sell(state, CATEGORY, "005930", 80000.0)
 
     assert ok is True
     assert "005930" not in state["portfolio"][CATEGORY]["holdings"]
@@ -103,7 +103,7 @@ def test_buy_fails_when_price_is_zero():
 def test_buy_fails_when_amount_is_negative():
     state: dict = {}
 
-    ok, msg = sp.buy(state, CATEGORY, "005930", "삼성전자", 70000.0, -1.0)
+    ok, _msg = sp.buy(state, CATEGORY, "005930", "삼성전자", 70000.0, -1.0)
 
     assert ok is False
 

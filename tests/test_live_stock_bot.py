@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
 """LiveStockBot 단위 테스트 (가짜 브로커/전략 — 네트워크/실돈 없음)."""
 
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -22,8 +21,8 @@ from src.trading.live_stock_bot import (
     load_market_config,
 )
 
-KR_OPEN = datetime(2026, 11, 27, 1, 0, tzinfo=timezone.utc)
-CLOSED = datetime(2026, 11, 28, 1, 0, tzinfo=timezone.utc)
+KR_OPEN = datetime(2026, 11, 27, 1, 0, tzinfo=UTC)
+CLOSED = datetime(2026, 11, 28, 1, 0, tzinfo=UTC)
 
 
 class FixedStrategy(BaseStrategy):
@@ -39,8 +38,8 @@ class FixedStrategy(BaseStrategy):
 
 
 class FakeBroker(BaseBroker):
-    def __init__(self, cash: float = 300_000, positions: Optional[dict] = None,
-                 prices: Optional[dict] = None, dry_run: bool = False, success: bool = True) -> None:
+    def __init__(self, cash: float = 300_000, positions: dict | None = None,
+                 prices: dict | None = None, dry_run: bool = False, success: bool = True) -> None:
         self.cash, self.dry_run, self.success = cash, dry_run, success
         self.positions = positions or {}
         self.prices = prices or {"005930": 70_000.0, "000660": 100_000.0}
@@ -79,7 +78,7 @@ def market(symbols: tuple[str, ...] = ("005930", "000660"), cap: float = 300_000
 
 
 def make_bot(tmp_path: Path, broker: FakeBroker, prev: float = 0.0, last: float = 1.0,
-             now: datetime = KR_OPEN, mk: Optional[StockMarketConfig] = None, **kw: Any) -> LiveStockBot:
+             now: datetime = KR_OPEN, mk: StockMarketConfig | None = None, **kw: Any) -> LiveStockBot:
     mk = mk or market()
     return LiveStockBot(
         broker=broker, market=mk, strategy=FixedStrategy(prev=prev, last=last),

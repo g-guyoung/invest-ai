@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 자동매매 로거 테스트.
 """
@@ -46,7 +45,7 @@ class TestAutoTraderLogger:
         assert AutoTraderLogger.LOG_FILE.exists()
 
         # CSV 내용 확인
-        with open(AutoTraderLogger.LOG_FILE, "r", encoding="utf-8") as f:
+        with open(AutoTraderLogger.LOG_FILE, encoding="utf-8") as f:
             lines = f.readlines()
             assert len(lines) >= 2  # 헤더 + 데이터
             assert "005930" in lines[1]
@@ -85,7 +84,7 @@ class TestAutoTraderLogger:
         AutoTraderLogger.log_decisions(decisions)
 
         # CSV 확인
-        with open(AutoTraderLogger.LOG_FILE, "r", encoding="utf-8") as f:
+        with open(AutoTraderLogger.LOG_FILE, encoding="utf-8") as f:
             lines = f.readlines()
             assert len(lines) == 3  # 헤더 + 2 데이터
             assert "005930" in lines[1]
@@ -108,7 +107,7 @@ class TestAutoTraderLogger:
 
         AutoTraderLogger.log_decisions([decision])
 
-        with open(AutoTraderLogger.LOG_FILE, "r", encoding="utf-8") as f:
+        with open(AutoTraderLogger.LOG_FILE, encoding="utf-8") as f:
             lines = f.readlines()
             assert "forced" in lines[1].lower() or "Yes" in lines[1]
 
@@ -143,7 +142,7 @@ class TestAutoTraderLogger:
         AutoTraderLogger.log_decisions([decision2])
 
         # CSV 확인
-        with open(AutoTraderLogger.LOG_FILE, "r", encoding="utf-8") as f:
+        with open(AutoTraderLogger.LOG_FILE, encoding="utf-8") as f:
             lines = f.readlines()
             assert len(lines) == 3  # 헤더 + 2 데이터 (헤더는 한 번만)
             assert "BUY" in lines[1]

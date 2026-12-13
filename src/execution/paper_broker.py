@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 가상 매매 브로커 (PaperBroker).
 
@@ -18,6 +17,7 @@ from src.execution.base_broker import (
     OrderSide,
 )
 from src.portfolio import session_portfolio as sp
+from src.portfolio.constants import PortfolioState
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class PaperBroker(BaseBroker):
 
     IS_LIVE = False
 
-    def __init__(self, session_state: dict) -> None:
+    def __init__(self, session_state: PortfolioState) -> None:
         self._state = session_state
         sp.init_portfolio(self._state)
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 AI 자동 트레이딩 엔진 (Phase 5 Part 3).
 
@@ -74,7 +73,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -87,6 +86,7 @@ from src.engine.market_profiles import MarketProfile, get_profile
 from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.fetcher_registry import FetcherRegistry
 from src.portfolio import session_portfolio as sp
+from src.portfolio.constants import PortfolioState
 from src.trading.deployment_pacing import (
     CAMPAIGN_DURATION_DAYS,
     CAMPAIGN_START_DATE,
@@ -186,7 +186,7 @@ DEFAULT_WATCHLIST: list[WatchlistItem] = [pool[0] for pool in CANDIDATE_POOLS.va
 
 
 def build_daily_watchlist(
-    sample_size: int = 3, rng: Optional[random.Random] = None
+    sample_size: int = 3, rng: random.Random | None = None
 ) -> list[WatchlistItem]:
     """카테고리별 후보 풀에서 매번 다른 조합을 무작위로 추출한다.
 
@@ -223,7 +223,7 @@ class TradingConfig:
     min_trade_amount: float = 10_000.0
 
     @classmethod
-    def from_profile(cls, profile: MarketProfile) -> "TradingConfig":
+    def from_profile(cls, profile: MarketProfile) -> TradingConfig:
         """MarketProfile의 리스크 파라미터로 TradingConfig를 만든다."""
         return cls(
             min_confidence=profile.min_confidence,
@@ -249,11 +249,11 @@ class TradeDecision:
     """
 
     item: WatchlistItem
-    signal: Optional[Signal] = None
-    confidence: Optional[float] = None
+    signal: Signal | None = None
+    confidence: float | None = None
     executed: bool = False
     message: str = ""
-    error: Optional[str] = None
+    error: str | None = None
     forced: bool = False
 
 
@@ -263,14 +263,14 @@ class AutoTrader:
     def __init__(
         self,
         analyzer: BaseAnalyzer,
-        config: Optional[TradingConfig] = None,
-        watchlist: Optional[list[WatchlistItem]] = None,
+        config: TradingConfig | None = None,
+        watchlist: list[WatchlistItem] | None = None,
         sample_size: int = 3,
-        rng: Optional[random.Random] = None,
-        today: Optional[date] = None,
+        rng: random.Random | None = None,
+        today: date | None = None,
         campaign_start_date: date = CAMPAIGN_START_DATE,
         campaign_duration_days: int = CAMPAIGN_DURATION_DAYS,
-        risk_guard: Optional[RiskGuard] = None,
+        risk_guard: RiskGuard | None = None,
     ) -> None:
         """AutoTrader를 초기화한다.
 
@@ -336,7 +336,7 @@ class AutoTrader:
         pct = cfg.max_position_pct * (0.5 + 0.5 * scale)
         return cash * pct
 
-    def run_once(self, state: dict, item: WatchlistItem) -> TradeDecision:
+    def run_once(self, state: PortfolioState, item: WatchlistItem) -> TradeDecision:
         """종목 1개에 대해 분석 → 매매 판단 → 실행까지 한 번 수행한다.
 
         Args:
@@ -469,7 +469,7 @@ class AutoTrader:
         except (AnalyzerError, FetcherError) as exc:
             decision.error = str(exc)
             logger.error(f"{item.display_symbol} 자동매매 실패: {exc}")
-        except Exception as exc:  # noqa: BLE001 - 한 종목 실패가 전체를 막지 않도록 광범위 처리
+        except Exception as exc:
             decision.error = str(exc)
             logger.exception(f"{item.display_symbol} 자동매매 중 예상치 못한 오류")
 
@@ -481,7 +481,7 @@ class AutoTrader:
         Returns:
             종목별 TradeDecision 리스트.
         """
-        state: dict = {}
+        state: PortfolioState = {}
         decisions = []
         for item in self.watchlist:
             decision = self.run_once(state, item)

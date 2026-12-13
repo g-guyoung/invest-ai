@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 벡터화 백테스트 엔진 (롱 온리 현물) + Walk-Forward 검증.
 
@@ -22,7 +21,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -168,7 +166,7 @@ def _trade_returns(strat_ret: pd.Series, held: pd.Series) -> list[float]:
     in_pos = (held > 0).to_numpy()
     rets = strat_ret.to_numpy()
     out: list[float] = []
-    growth: Optional[float] = None
+    growth: float | None = None
     for i, flag in enumerate(in_pos):
         if flag:
             growth = (growth if growth is not None else 1.0) * (1.0 + rets[i])

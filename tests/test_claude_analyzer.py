@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 src/engine/claude_analyzer.py 에 대한 pytest 테스트.
 

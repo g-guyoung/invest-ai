@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 전체 종목 목록 수집기 — 한국투자증권 종목정보(마스터) 파일.
 
@@ -27,10 +26,11 @@ import io
 import logging
 import re
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from src.common.retry import retry_with_backoff
 from src.execution.market_hours import KR_CATEGORY, US_CATEGORY
@@ -151,9 +151,9 @@ class KisMasterUniverse:
 
     def __init__(
         self,
-        cache_dir: Optional[Path] = None,
+        cache_dir: Path | None = None,
         include_etf: bool = False,
-        fetch: Optional[Callable[[str], bytes]] = None,
+        fetch: Callable[[str], bytes] | None = None,
         today_fn: Callable[[], date] = date.today,
     ) -> None:
         self.cache_dir = cache_dir or DEFAULT_CACHE_DIR
@@ -174,7 +174,7 @@ class KisMasterUniverse:
             return retry_with_backoff(
                 attempt, max_retries=3, backoff_seconds=1.0, logger=logger, action_name=f"종목 마스터 {filename}",
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise KisMasterError(f"종목 마스터 다운로드 실패({filename}): {type(exc).__name__}") from exc
 
     def _read(self, filename: str) -> str:

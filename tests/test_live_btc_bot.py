@@ -1,10 +1,9 @@
-# -*- coding: utf-8 -*-
 """LiveBtcBot 단위 테스트 — 진짜 DonchianBreakout + 가짜 브로커 (네트워크/실돈 없음)."""
 
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -13,7 +12,6 @@ from src.execution.base_broker import BrokerError, OrderResult, OrderSide
 from src.execution.risk_guard import RiskGuard
 from src.strategy.rule_strategies import DonchianBreakout
 from src.trading.live_btc_bot import LiveBotConfig, LiveBtcBot, drop_incomplete_candle
-
 
 # ---------- 합성 가격 데이터 (Donchian 20/10 기준) ----------
 
@@ -200,5 +198,5 @@ def test_drop_incomplete_candle_removes_today_utc_bar():
         "open_time": pd.to_datetime(["2026-11-01", "2026-11-02", "2026-11-03"]),
         "close": [1.0, 2.0, 3.0],
     })
-    out = drop_incomplete_candle(df, now_utc=datetime(2026, 11, 3, 5, 0, tzinfo=timezone.utc))
+    out = drop_incomplete_candle(df, now_utc=datetime(2026, 11, 3, 5, 0, tzinfo=UTC))
     assert out["close"].tolist() == [1.0, 2.0]

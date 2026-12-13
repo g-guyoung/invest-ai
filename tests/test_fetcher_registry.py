@@ -1,11 +1,11 @@
-# -*- coding: utf-8 -*-
 """
 Tests for FetcherRegistry (multi-market routing).
 """
 
 import pytest
-from src.fetcher.fetcher_registry import FetcherRegistry
+
 from src.fetcher.base_fetcher import FetcherError
+from src.fetcher.fetcher_registry import FetcherRegistry
 
 
 class TestFetcherRegistryDetection:

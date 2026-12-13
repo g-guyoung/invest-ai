@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Fetcher registry for multi-market auto-detection and routing.
 Supports: Crypto (Binance), US Stocks (Yahoo), Korean Stocks (Yahoo).
@@ -8,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -29,7 +28,7 @@ class FetcherRegistry:
     """
 
     # Crypto symbols (Binance USDT pairs)
-    CRYPTO_SYMBOLS = {
+    CRYPTO_SYMBOLS: ClassVar[dict[str, str]] = {
         "BTC": "BTCUSDT",
         "ETH": "ETHUSDT",
         "XRP": "XRPUSDT",
@@ -43,7 +42,7 @@ class FetcherRegistry:
     }
 
     # Pattern matching for market detection
-    MARKET_PATTERNS = {
+    MARKET_PATTERNS: ClassVar[dict[str, str]] = {
         # Binance crypto pairs (e.g., BTCUSDT, ETHUSDT)
         r"^[A-Z0-9]{2,}USDT$": "binance",
         # Korean stocks with .KS suffix (e.g., 005930.KS)
@@ -120,7 +119,7 @@ class FetcherRegistry:
 
     @staticmethod
     def get_fetcher(
-        market: Optional[str] = None, symbol: Optional[str] = None
+        market: str | None = None, symbol: str | None = None
     ) -> BaseFetcher:
         """
         Get fetcher instance for the specified market.
@@ -158,9 +157,9 @@ class FetcherRegistry:
         symbol: str,
         interval: str = "1d",
         limit: int = 500,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        market: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        market: str | None = None,
     ) -> pd.DataFrame:
         """
         Fetch OHLCV data for any market.

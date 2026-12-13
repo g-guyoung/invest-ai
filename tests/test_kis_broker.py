@@ -1,9 +1,8 @@
-# -*- coding: utf-8 -*-
 """KisBroker 단위 테스트 (가짜 HTTP 세션 — 네트워크/실돈 없음)."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -20,9 +19,9 @@ from src.execution.kis_broker import (
 )
 from src.execution.market_hours import KR_CATEGORY, US_CATEGORY
 
-KR_OPEN = datetime(2026, 11, 27, 1, 0, tzinfo=timezone.utc)  # 금 KST 10:00
-US_OPEN = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)  # 금 ET 10:00
-CLOSED = datetime(2026, 11, 28, 1, 0, tzinfo=timezone.utc)  # 토
+KR_OPEN = datetime(2026, 11, 27, 1, 0, tzinfo=UTC)  # 금 KST 10:00
+US_OPEN = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)  # 금 ET 10:00
+CLOSED = datetime(2026, 11, 28, 1, 0, tzinfo=UTC)  # 토
 
 TOKEN = {"access_token": "tok-123", "expires_in": 86400}
 KR_BALANCE = {
@@ -235,7 +234,7 @@ class TestKrOrders:
     def test_buy_market_order_and_fill(self, tmp_path: Path) -> None:
         broker, session = make_broker(tmp_path, KR_ROUTES)
         result = broker.place_order(kr_req(amount=150_000))
-        post = [c for c in session.calls if c[0] == "POST" and "order-cash" in c[1]][0]
+        post = next(c for c in session.calls if c[0] == "POST" and "order-cash" in c[1])
         body = post[2]["json"]
         assert body["ORD_QTY"] == "2" and body["ORD_DVSN"] == "01" and body["ORD_UNPR"] == "0"
         assert body["CANO"] == "12345678" and body["PDNO"] == "005930"
@@ -246,7 +245,7 @@ class TestKrOrders:
     def test_sell_all(self, tmp_path: Path) -> None:
         broker, session = make_broker(tmp_path, KR_ROUTES)
         broker.place_order(kr_req(side=OrderSide.SELL, amount=0))
-        post = [c for c in session.calls if c[0] == "POST" and "order-cash" in c[1]][0]
+        post = next(c for c in session.calls if c[0] == "POST" and "order-cash" in c[1])
         assert post[2]["json"]["ORD_QTY"] == "3"
         assert post[2]["headers"]["tr_id"] == "VTTC0011U"
 
@@ -257,7 +256,7 @@ class TestKrOrders:
         assert session.count("POST", "order") == 0
 
     def test_dry_run_outside_hours_warns(self, tmp_path: Path) -> None:
-        broker, session = make_broker(tmp_path, KR_ROUTES, now=CLOSED, dry_run=True)
+        broker, _session = make_broker(tmp_path, KR_ROUTES, now=CLOSED, dry_run=True)
         result = broker.place_order(kr_req())
         assert result.success and "실주문이면 거부" in result.message
 
@@ -359,7 +358,7 @@ class TestUsOrders:
     def test_buy_marketable_limit(self, tmp_path: Path) -> None:
         broker, session = make_broker(tmp_path, US_ROUTES, now=US_OPEN)
         result = broker.place_order(us_req(amount=450.0))
-        post = [c for c in session.calls if c[0] == "POST" and "trading/order" in c[1]][0]
+        post = next(c for c in session.calls if c[0] == "POST" and "trading/order" in c[1])
         body = post[2]["json"]
         assert body["OVRS_ORD_UNPR"] == "201" and body["ORD_QTY"] == "2"  # 450 // 201 = 2
         assert body["OVRS_EXCG_CD"] == "NASD" and body["ORD_DVSN"] == "00"
@@ -369,7 +368,7 @@ class TestUsOrders:
     def test_sell_uses_paper_sell_tr_id(self, tmp_path: Path) -> None:
         broker, session = make_broker(tmp_path, US_ROUTES, now=US_OPEN)
         broker.place_order(us_req(side=OrderSide.SELL, amount=0))
-        post = [c for c in session.calls if c[0] == "POST" and "trading/order" in c[1]][0]
+        post = next(c for c in session.calls if c[0] == "POST" and "trading/order" in c[1])
         assert post[2]["headers"]["tr_id"] == "VTTT1001U"
         assert post[2]["json"]["ORD_QTY"] == "4" and post[2]["json"]["OVRS_ORD_UNPR"] == "199"
 

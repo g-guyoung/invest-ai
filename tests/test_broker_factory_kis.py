@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """get_kis_broker 잠금 규칙 테스트 (모의투자 기본 / 실전은 이중 잠금)."""
 
 from __future__ import annotations

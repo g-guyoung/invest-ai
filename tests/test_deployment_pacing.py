@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 src/trading/deployment_pacing.py 에 대한 pytest 테스트.
 

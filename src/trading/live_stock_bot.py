@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 주식 자동매매 봇 (한국투자증권 KIS — 한국 주식 / 미국 주식) — 일봉 돌파 전략.
 
@@ -34,10 +33,11 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Protocol
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -194,17 +194,17 @@ class StockDecision:
     category: str = ""
     symbol: str = ""
     strategy: str = ""
-    target_position: Optional[float] = None
-    last_close: Optional[float] = None
+    target_position: float | None = None
+    last_close: float | None = None
     action: str = "NONE"  # NONE | BUY | SELL
     reason: str = ""
     executed: bool = False
     message: str = ""
-    error: Optional[str] = None
+    error: str | None = None
     price: float = 0.0
     qty: float = 0.0
     avg_buy_price: float = 0.0
-    order_id: Optional[str] = None
+    order_id: str | None = None
 
 
 def default_stock_candles(category: str, symbol: str) -> Any:
@@ -216,7 +216,7 @@ def default_stock_candles(category: str, symbol: str) -> Any:
     from src.fetcher.fetcher_registry import FetcherRegistry
 
     candidates = [f"{symbol}.KS", f"{symbol}.KQ"] if category == KR_CATEGORY else [symbol]
-    last_exc: Optional[Exception] = None
+    last_exc: Exception | None = None
     for ysym in candidates:
         try:
             df = FetcherRegistry.get_ohlcv(symbol=ysym, market="yahoo", interval="1d", limit=CANDLE_LIMIT)
@@ -248,17 +248,17 @@ class LiveStockBot:
         self,
         broker: StockBroker,
         market: StockMarketConfig,
-        strategy: Optional[BaseStrategy] = None,
-        risk_guard: Optional[RiskGuard] = None,
+        strategy: BaseStrategy | None = None,
+        risk_guard: RiskGuard | None = None,
         candles_fn: Callable[[str, str], Any] = default_stock_candles,
         today_fn: Callable[[], date] = date.today,
-        now_fn: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        now_fn: Callable[[], datetime] = lambda: datetime.now(UTC),
         emergency_stop_pct: float = 0.15,
         fee_buffer: float = 0.995,
         fresh_signal_only: bool = False,
-        state_file: Optional[Path] = None,
-        log_file: Optional[Path] = None,
-        candidates_fn: Optional[Callable[[], list[str]]] = None,
+        state_file: Path | None = None,
+        log_file: Path | None = None,
+        candidates_fn: Callable[[], list[str]] | None = None,
     ) -> None:
         if not market.is_universe and not market.symbols:
             raise ValueError(
@@ -321,7 +321,7 @@ class LiveStockBot:
             return {}
         return state if isinstance(state, dict) else {}
 
-    def _load_state(self, current_total: float, raw: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    def _load_state(self, current_total: float, raw: dict[str, Any] | None = None) -> dict[str, Any]:
         today = self._today_fn().isoformat()
         state = raw if raw is not None else self._read_state()
         locks = state.get("stop_lock") if isinstance(state.get("stop_lock"), dict) else {}
@@ -363,7 +363,7 @@ class LiveStockBot:
             d.error = f"브로커 오류: {exc}"
             decisions.append(d)
             logger.error(d.error)
-        except Exception as exc:  # noqa: BLE001 - 봇이 죽지 않도록
+        except Exception as exc:
             d = self._new_decision()
             d.error = f"예상치 못한 오류: {type(exc).__name__}: {exc}"
             decisions.append(d)
@@ -432,7 +432,7 @@ class LiveStockBot:
                 investable -= self._decide(d, state, per_symbol, investable, current_total)
             except BrokerError as exc:
                 d.error = f"브로커 오류: {exc}"
-            except Exception as exc:  # noqa: BLE001 - 한 종목 오류가 나머지를 막지 않도록
+            except Exception as exc:
                 d.error = f"{type(exc).__name__}: {exc}"
                 logger.exception(f"{symbol} 처리 중 오류")
             decisions.append(d)
@@ -561,7 +561,7 @@ class _NoBroker:
     mode_label = "SCAN"
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI 진입점. 기본은 DRY-RUN, --live일 때만 주문 전송 (모의투자/실전은 KIS_ENV가 결정)."""
     parser = argparse.ArgumentParser(description="KIS 주식 봇 — 일봉 돌파 전략 (기본 DRY-RUN)")
     parser.add_argument("--market", choices=["kr", "us", "all"], default="all")
@@ -597,7 +597,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return exit_code
 
     # 전 종목 모드면 화이트리스트 없이 형식 검증만, 지정 종목 모드면 그 종목만 허용.
-    allowed: Optional[list[str]] = None
+    allowed: list[str] | None = None
     if not any(m.is_universe for m in markets):
         allowed = [s for m in markets for s in m.symbols]
     try:

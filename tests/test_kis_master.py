@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """종목 마스터 파서/로더 테스트 (합성 파일 — 네트워크 없음)."""
 
 from __future__ import annotations

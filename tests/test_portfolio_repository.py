@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 src/portfolio/ 저장소 계층(Repository Pattern)에 대한 pytest 테스트.
 
@@ -17,7 +16,6 @@ from src.portfolio import repository_factory
 from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE
 from src.portfolio.session_repository import SessionPortfolioRepository
 from src.portfolio.supabase_repository import SupabasePortfolioRepository
-
 
 # ============================================================================
 # SessionPortfolioRepository

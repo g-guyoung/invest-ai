@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Supabase PostgreSQL 클라이언트.
 
@@ -13,14 +12,38 @@ Supabase PostgreSQL 클라이언트.
 
 from __future__ import annotations
 
-import os
 import logging
-from typing import Optional, List, Dict, Any
+import os
+from datetime import datetime
+from typing import Any
 
 import pandas as pd
-from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+
+def _rows(result: Any) -> list[dict[str, Any]]:
+    """Supabase(PostgREST) 응답에서 행 목록을 꺼낸다.
+
+    Purpose:
+        `APIResponse.data`는 타입상 임의의 JSON이라 그대로 인덱싱하면 타입 안전하지 않다.
+        행(dict)만 걸러 일관된 `list[dict]`로 돌려준다.
+
+    Parameters:
+        result: `query.execute()`의 반환값 (`.data` 속성 보유).
+
+    Returns:
+        dict 행 목록. 데이터가 없거나 형식이 다르면 빈 리스트.
+
+    Examples:
+        >>> class R: data = [{"id": 1}, "x"]
+        >>> _rows(R())
+        [{'id': 1}]
+    """
+    data = getattr(result, "data", None)
+    if not isinstance(data, list):
+        return []
+    return [row for row in data if isinstance(row, dict)]
 
 
 class SupabaseError(Exception):
@@ -30,7 +53,7 @@ class SupabaseError(Exception):
 class SupabaseClient:
     """Supabase PostgreSQL 클라이언트."""
 
-    def __init__(self, url: Optional[str] = None, key: Optional[str] = None) -> None:
+    def __init__(self, url: str | None = None, key: str | None = None) -> None:
         """
         Supabase 클라이언트 초기화.
 
@@ -62,7 +85,7 @@ class SupabaseClient:
     # Symbols (종목) 관련
     # ========================================================================
 
-    def get_symbols(self, market: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_symbols(self, market: str | None = None) -> list[dict[str, Any]]:
         """
         모든 종목 조회.
 
@@ -76,8 +99,7 @@ class SupabaseClient:
             query = self.client.table("symbols").select("*")
             if market:
                 query = query.eq("market", market)
-            result = query.execute()
-            return result.data
+            return _rows(query.execute())
         except Exception as e:
             logger.error(f"종목 조회 실패: {e}")
             return []
@@ -133,7 +155,7 @@ class SupabaseClient:
                 logger.warning(f"심볼 {symbol}을 찾을 수 없습니다.")
                 return False
 
-            symbol_id = symbol_result.data[0]["id"]
+            symbol_id = _rows(symbol_result)[0]["id"]
 
             # 데이터 준비
             records = []
@@ -225,7 +247,7 @@ class SupabaseClient:
                 logger.warning(f"심볼 {symbol}을 찾을 수 없습니다.")
                 return False
 
-            symbol_id = symbol_result.data[0]["id"]
+            symbol_id = _rows(symbol_result)[0]["id"]
 
             data = {
                 "symbol_id": symbol_id,
@@ -245,7 +267,7 @@ class SupabaseClient:
             logger.error(f"분석 결과 저장 실패: {e}")
             return False
 
-    def get_latest_analysis(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def get_latest_analysis(self, symbol: str) -> dict[str, Any] | None:
         """
         최신 분석 결과 조회.
 
@@ -262,8 +284,9 @@ class SupabaseClient:
                 "analyzed_at", desc=True
             ).limit(1).execute()
 
-            if result.data:
-                return result.data[0]
+            rows = _rows(result)
+            if rows:
+                return rows[0]
             return None
 
         except Exception as e:
@@ -322,7 +345,7 @@ class SupabaseClient:
             if not symbol_result.data:
                 return False
 
-            symbol_id = symbol_result.data[0]["id"]
+            symbol_id = _rows(symbol_result)[0]["id"]
 
             data = {
                 "user_id": user_id,
@@ -372,7 +395,7 @@ class SupabaseClient:
             if not symbol_result.data:
                 return False
 
-            symbol_id = symbol_result.data[0]["id"]
+            symbol_id = _rows(symbol_result)[0]["id"]
 
             data = {
                 "user_id": user_id,
@@ -393,7 +416,7 @@ class SupabaseClient:
             return False
 
     def get_orders(
-        self, user_id: int = 1, status: Optional[str] = None
+        self, user_id: int = 1, status: str | None = None
     ) -> pd.DataFrame:
         """
         거래 기록 조회.
@@ -431,7 +454,7 @@ class SupabaseClient:
     #       필요해 자유 검색과 맞지 않아 별도 테이블(wallet_*)로 분리했다.
     #       스키마: scripts/init_db.sql 참고.
 
-    def get_wallet(self, user_id: int, category: str) -> Optional[Dict[str, Any]]:
+    def get_wallet(self, user_id: int, category: str) -> dict[str, Any] | None:
         """
         시장 카테고리별 지갑(현금 잔액) 조회.
 
@@ -448,7 +471,8 @@ class SupabaseClient:
                 .eq("user_id", user_id).eq("category", category)
                 .limit(1).execute()
             )
-            return result.data[0] if result.data else None
+            rows = _rows(result)
+            return rows[0] if rows else None
         except Exception as e:
             logger.error(f"지갑 조회 실패({category}): {e}")
             return None
@@ -501,7 +525,7 @@ class SupabaseClient:
             logger.error(f"지갑 현금 갱신 실패({category}): {e}")
             return False
 
-    def get_holdings(self, user_id: int, category: str) -> List[Dict[str, Any]]:
+    def get_holdings(self, user_id: int, category: str) -> list[dict[str, Any]]:
         """
         시장 카테고리별 보유 종목 전체 조회.
 
@@ -517,7 +541,7 @@ class SupabaseClient:
                 self.client.table("wallet_holdings").select("*")
                 .eq("user_id", user_id).eq("category", category).execute()
             )
-            return result.data or []
+            return _rows(result)
         except Exception as e:
             logger.error(f"보유종목 조회 실패({category}): {e}")
             return []
@@ -585,9 +609,9 @@ class SupabaseClient:
         price: float,
         amount: float,
         source: str = "MANUAL",
-        ai_signal: Optional[str] = None,
-        ai_confidence: Optional[float] = None,
-        ai_reason: Optional[str] = None,
+        ai_signal: str | None = None,
+        ai_confidence: float | None = None,
+        ai_reason: str | None = None,
     ) -> bool:
         """
         거래 체결 기록을 추가한다 (수동 거래 + 자동매매 모두 사용).
@@ -632,7 +656,7 @@ class SupabaseClient:
 
     def get_wallet_trades(
         self, user_id: int, category: str, limit: int = 20
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         시장 카테고리별 최근 거래 내역을 조회한다.
 
@@ -650,7 +674,7 @@ class SupabaseClient:
                 .eq("user_id", user_id).eq("category", category)
                 .order("executed_at", desc=True).limit(limit).execute()
             )
-            return result.data or []
+            return _rows(result)
         except Exception as e:
             logger.error(f"거래 내역 조회 실패({category}): {e}")
             return []

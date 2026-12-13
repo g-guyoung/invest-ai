@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 포트폴리오 저장소 팩토리 (Factory Pattern).
 
@@ -18,7 +17,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from src.common.env_loader import check_required_keys
 from src.portfolio.base_repository import PortfolioRepository
@@ -26,7 +24,7 @@ from src.portfolio.session_repository import SessionPortfolioRepository
 
 logger = logging.getLogger(__name__)
 
-_cached_repository: Optional[PortfolioRepository] = None
+_cached_repository: PortfolioRepository | None = None
 
 
 def get_repository(force_refresh: bool = False) -> PortfolioRepository:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 리스크 가드 (Risk Guard) — 실전 투입 전 필수 안전장치.
 
@@ -25,7 +24,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +73,8 @@ class RiskGuard:
 
     def __init__(
         self,
-        limits: Optional[RiskLimits] = None,
-        kill_switch_file: Optional[Path] = None,
+        limits: RiskLimits | None = None,
+        kill_switch_file: Path | None = None,
     ) -> None:
         self.limits = limits or RiskLimits()
         self.kill_switch_file = kill_switch_file or KILL_SWITCH_FILE
@@ -161,7 +159,7 @@ class RiskGuard:
         available_cash: float,
         initial_balance: float,
         current_total: float,
-        day_start_total: Optional[float] = None,
+        day_start_total: float | None = None,
         orders_today: int = 0,
         allow_full_cash: bool = False,
     ) -> RiskVerdict:

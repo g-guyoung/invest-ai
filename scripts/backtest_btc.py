@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 업비트 KRW-BTC 실데이터로 전략 3종 + Buy&Hold를 비교하는 백테스트 리포트.
 
@@ -29,9 +28,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.backtest.engine import PERIODS_PER_YEAR, run_backtest, walk_forward  # noqa: E402
-from src.exchange.upbit_client import UpbitQuotationClient  # noqa: E402
-from src.strategy.rule_strategies import STRATEGY_REGISTRY  # noqa: E402
+from src.backtest.engine import PERIODS_PER_YEAR, run_backtest, walk_forward
+from src.exchange.upbit_client import UpbitQuotationClient
+from src.strategy.rule_strategies import STRATEGY_REGISTRY
 
 #: interval별 (가져올 봉 수, 학습 봉 수, 검증 봉 수)
 CONFIGS: dict[str, tuple[int, int, int]] = {

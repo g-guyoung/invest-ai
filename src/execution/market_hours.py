@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 주식 시장 운영 시간 (한국 KRX / 미국 NYSE·NASDAQ 정규장).
 
@@ -21,9 +20,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Iterable, Optional
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 KR_CATEGORY = "🇰🇷 한국 주식"
@@ -66,11 +65,11 @@ def get_session(category: str) -> MarketSession:
         raise ValueError(f"주식 시장 카테고리가 아닙니다: {category}") from exc
 
 
-def _to_local(category: str, now: Optional[datetime]) -> datetime:
+def _to_local(category: str, now: datetime | None) -> datetime:
     session = get_session(category)
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
+        now = now.replace(tzinfo=UTC)
     return now.astimezone(session.tz)
 
 
@@ -80,7 +79,7 @@ def _is_trading_day(day: date, holidays: frozenset[date]) -> bool:
 
 def is_market_open(
     category: str,
-    now: Optional[datetime] = None,
+    now: datetime | None = None,
     extra_holidays: Iterable[date] = (),
 ) -> bool:
     """지금이 정규장 시간인지 확인한다.
@@ -107,7 +106,7 @@ def is_market_open(
 
 def last_completed_session_date(
     category: str,
-    now: Optional[datetime] = None,
+    now: datetime | None = None,
     extra_holidays: Iterable[date] = (),
 ) -> date:
     """종가가 확정된 가장 최근 거래일(현지 날짜)을 반환한다.
@@ -134,7 +133,7 @@ def last_completed_session_date(
     return day
 
 
-def drop_incomplete_stock_candle(df, category: str, now: Optional[datetime] = None):
+def drop_incomplete_stock_candle(df, category: str, now: datetime | None = None):
     """아직 종가가 확정되지 않은 일봉(오늘 진행 중인 봉)을 제거한다.
 
     Yahoo 일봉의 open_time은 현지 거래일 자정(tz-naive)이다.

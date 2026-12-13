@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 브로커 팩토리 — 가상/실전 모드 전환의 유일한 관문.
 
@@ -26,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from src.execution.base_broker import BaseBroker, BrokerError
 from src.execution.paper_broker import PaperBroker
+from src.portfolio.constants import PortfolioState
 
 if TYPE_CHECKING:
     from src.execution.kis_broker import KisBroker
@@ -43,7 +43,7 @@ def is_live_mode_requested() -> bool:
     )
 
 
-def get_broker(session_state: dict, dry_run: bool = False) -> BaseBroker:
+def get_broker(session_state: PortfolioState, dry_run: bool = False) -> BaseBroker:
     """설정에 따라 브로커를 반환한다 (기본: PaperBroker).
 
     Args:
@@ -115,7 +115,7 @@ def _env_float(name: str, default: float) -> float:
         raise BrokerError(f".env의 {name} 값이 숫자가 아닙니다: {raw!r}") from exc
 
 
-def get_kis_broker(dry_run: bool = True, allowed_symbols: "list[str] | None" = None) -> "KisBroker":
+def get_kis_broker(dry_run: bool = True, allowed_symbols: list[str] | None = None) -> KisBroker:
     """한국투자증권(KIS) 주식 브로커를 만든다 (한국/미국 주식 공용).
 
     잠금 규칙:

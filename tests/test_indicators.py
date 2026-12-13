@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """src/engine/indicators.py 에 대한 pytest 테스트."""
 
 import numpy as np

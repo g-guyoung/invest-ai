@@ -1,13 +1,13 @@
-# -*- coding: utf-8 -*-
 """
 Tests for improved BinanceFetcher with BaseFetcher interface.
 """
 
-import pytest
 from unittest.mock import Mock, patch
 
-from src.fetcher.binance_fetcher import BinanceFetcher, BinanceFetcherError
+import pytest
+
 from src.fetcher.base_fetcher import FetcherError
+from src.fetcher.binance_fetcher import BinanceFetcher, BinanceFetcherError
 
 
 class TestBinanceFetcherInterface:

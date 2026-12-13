@@ -1,9 +1,8 @@
-# -*- coding: utf-8 -*-
 """market_hours 단위 테스트 (KST/뉴욕 시간대, 서머타임, 주말, 미완성 봉 제거)."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pandas as pd
 import pytest
@@ -18,7 +17,7 @@ from src.execution.market_hours import (
 
 
 def utc(*args: int) -> datetime:
-    return datetime(*args, tzinfo=timezone.utc)
+    return datetime(*args, tzinfo=UTC)
 
 
 class TestIsMarketOpen:

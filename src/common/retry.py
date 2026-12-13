@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 지수 백오프 재시도 공통 유틸리티.
 
@@ -10,7 +9,8 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Callable, Optional, Tuple, Type, TypeVar
+from collections.abc import Callable
+from typing import TypeVar
 
 T = TypeVar("T")
 
@@ -20,10 +20,10 @@ def retry_with_backoff(
     *,
     max_retries: int,
     backoff_seconds: float,
-    retry_exceptions: Tuple[Type[BaseException], ...] = (Exception,),
-    logger: Optional[logging.Logger] = None,
+    retry_exceptions: tuple[type[BaseException], ...] = (Exception,),
+    logger: logging.Logger | None = None,
     action_name: str = "작업",
-    give_up: Optional[Callable[[BaseException], bool]] = None,
+    give_up: Callable[[BaseException], bool] | None = None,
 ) -> T:
     """지수 백오프 방식으로 `func`를 최대 `max_retries`회 재시도한다.
 
@@ -49,7 +49,7 @@ def retry_with_backoff(
     if max_retries < 1:
         raise ValueError("max_retries는 1 이상이어야 합니다.")
 
-    last_error: Optional[BaseException] = None
+    last_error: BaseException | None = None
     for attempt in range(1, max_retries + 1):
         try:
             return func()

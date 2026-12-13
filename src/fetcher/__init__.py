@@ -1,12 +1,12 @@
 from .base_fetcher import BaseFetcher, FetcherError
 from .binance_fetcher import BinanceFetcher
-from .yahoo_fetcher import YahooFetcher
 from .fetcher_registry import FetcherRegistry
+from .yahoo_fetcher import YahooFetcher
 
 __all__ = [
     "BaseFetcher",
-    "FetcherError",
     "BinanceFetcher",
-    "YahooFetcher",
+    "FetcherError",
     "FetcherRegistry",
+    "YahooFetcher",
 ]

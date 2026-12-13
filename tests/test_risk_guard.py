@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RiskGuard 테스트 (정상/차단/엣지 케이스)."""
 
 from __future__ import annotations

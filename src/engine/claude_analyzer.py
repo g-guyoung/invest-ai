@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Claude API 기반 AI 분석기.
 
@@ -22,7 +21,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -85,12 +84,12 @@ class ClaudeAnalyzer(BaseAnalyzer):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         model: str = DEFAULT_CLAUDE_MODEL,
         max_retries: int = DEFAULT_MAX_RETRIES,
         backoff_seconds: float = DEFAULT_BACKOFF_SECONDS,
         max_tokens: int = 1024,
-        client: Optional[Any] = None,
+        client: Any | None = None,
     ) -> None:
         """ClaudeAnalyzer를 초기화한다.
 
@@ -131,7 +130,7 @@ class ClaudeAnalyzer(BaseAnalyzer):
         self.client = anthropic.Anthropic(api_key=resolved_key)
 
     def _build_prompt(
-        self, df: pd.DataFrame, symbol: str, market_context: Optional[str] = None
+        self, df: pd.DataFrame, symbol: str, market_context: str | None = None
     ) -> str:
         """최신 지표 값을 요약하여 Claude에게 보낼 프롬프트를 생성한다.
 
@@ -192,7 +191,7 @@ class ClaudeAnalyzer(BaseAnalyzer):
         return AnalysisResult.model_validate(parsed)
 
     def analyze(
-        self, df: pd.DataFrame, symbol: str, market_context: Optional[str] = None
+        self, df: pd.DataFrame, symbol: str, market_context: str | None = None
     ) -> AnalysisResult:
         """OHLCV+지표 DataFrame을 Claude로 분석하여 투자 신호를 반환한다.
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 실전 투입 GO/NO-GO 판정 리포트.
 

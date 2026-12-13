@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 브로커 공통 인터페이스 (Interface First Design).
 
@@ -20,7 +19,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 
 class OrderSide(str, Enum):
@@ -58,9 +56,9 @@ class OrderRequest:
     price: float
     amount: float = 0.0
     source: str = "AUTO_AI"
-    ai_signal: Optional[str] = None
-    ai_confidence: Optional[float] = None
-    ai_reason: Optional[str] = None
+    ai_signal: str | None = None
+    ai_confidence: float | None = None
+    ai_reason: str | None = None
 
 
 @dataclass
@@ -83,7 +81,7 @@ class OrderResult:
     request: OrderRequest
     executed_at: datetime = field(default_factory=datetime.now)
     is_live: bool = False
-    order_id: Optional[str] = None
+    order_id: str | None = None
     filled_qty: float = 0.0
     avg_fill_price: float = 0.0
 
