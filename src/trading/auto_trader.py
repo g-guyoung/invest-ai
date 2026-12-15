@@ -68,12 +68,13 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import random
 import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -86,6 +87,7 @@ from src.engine.market_profiles import MarketProfile, get_profile
 from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.fetcher_registry import FetcherRegistry
 from src.monitoring.heartbeat import write_heartbeat
+from src.monitoring.status_board import HeartbeatSink, publish_heartbeat, truncate_error
 from src.notification.notifier import Alert, AlertLevel, BaseNotifier, build_notifier_from_env
 from src.portfolio import session_portfolio as sp
 from src.portfolio.constants import PortfolioState
@@ -579,7 +581,7 @@ def main() -> int:
     return 0
 
 
-def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str, dict[str, int], str]:
+def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str, dict[str, Any], str]:
     """실행 결과를 하트비트 상태·수치·알림 본문으로 요약한다 (순수 함수).
 
     Parameters:
@@ -599,6 +601,7 @@ def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str,
         "executed": sum(1 for d in decisions if d.executed),
         "forced": sum(1 for d in decisions if d.forced),
         "errors": len(errors),
+        "first_error": truncate_error(str(errors[0].error)) if errors else None,
     }
     status = "failed" if failed else ("degraded" if errors else "ok")
     lines = [
@@ -613,6 +616,23 @@ def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str,
     return status, details, "\n".join(lines)
 
 
+def _heartbeat_sink() -> HeartbeatSink | None:
+    """Supabase가 설정돼 있으면 하트비트 기록용 클라이언트를 만든다 (실패 시 None).
+
+    Returns:
+        SupabaseClient 또는 None (키 없음·패키지 없음·초기화 실패).
+    """
+    if not os.getenv("SUPABASE_URL"):
+        return None
+    try:
+        from src.database.supabase_client import SupabaseClient
+
+        return SupabaseClient()
+    except Exception as exc:  # noqa: BLE001 - 모니터링 기록 실패가 매매를 막으면 안 됨
+        logger.warning(f"하트비트용 Supabase 연결 실패: {exc}")
+        return None
+
+
 def report_run(decisions: list[TradeDecision], *, failed: bool, notifier: BaseNotifier | None = None) -> None:
     """하트비트를 기록하고 알림을 보낸다 (실패해도 예외를 던지지 않음).
 
@@ -623,9 +643,12 @@ def report_run(decisions: list[TradeDecision], *, failed: bool, notifier: BaseNo
     """
     status, details, body = summarize_run(decisions, failed=failed)
     try:
-        write_heartbeat("auto_trader", status, details)
+        beat = write_heartbeat("auto_trader", status, details)
     except OSError as exc:
         logger.warning(f"하트비트 기록 실패: {exc}")
+    else:
+        # 대시보드(Streamlit Cloud)는 러너의 로컬 파일을 볼 수 없으므로 Supabase에도 남긴다.
+        publish_heartbeat(beat, _heartbeat_sink())
 
     level = {"ok": AlertLevel.INFO, "degraded": AlertLevel.WARNING, "failed": AlertLevel.CRITICAL}[status]
     title = {

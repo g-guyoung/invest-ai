@@ -33,6 +33,7 @@ from src.engine.ensemble_analyzer import create_analyzer
 from src.engine.market_profiles import get_profile
 from src.fetcher.fetcher_registry import FetcherRegistry
 from src.portfolio import session_portfolio as sp
+from src.ui.monitoring_tab import render_monitoring_tab
 from src.ui.price_chart import build_price_chart
 from src.ui.symbol_catalog import CATEGORIES, CATEGORY_PLACEHOLDER, parse_symbol_list
 
@@ -132,7 +133,7 @@ else:
         else:
             st.warning(f"⚠️ {info['symbol']}: 데이터를 가져올 수 없습니다. 심볼을 다시 확인해주세요.")
 
-tab1, tab2, tab3 = st.tabs(["📊 차트", "🤖 AI 분석", "💰 포트폴리오"])
+tab1, tab2, tab3, tab4 = st.tabs(["📊 차트", "🤖 AI 분석", "💰 포트폴리오", "🩺 모니터링"])
 
 # ============================================================================
 # Tab 1: 통합 차트
@@ -281,6 +282,13 @@ with tab3:
     st.metric("💼 전체 통산 자산 (3개 시장 합계, 통화 단위 상이)", f"{total_all:,.0f}")
 
 # ============================================================================
+# Tab 4: 운영 모니터링 (자동매매 실행 상태·실패 원인·보안 상태)
+# ============================================================================
+
+with tab4:
+    render_monitoring_tab()
+
+# ============================================================================
 # Footer
 # ============================================================================
 
@@ -293,5 +301,6 @@ st.markdown(
     - **데이터**: Yahoo Finance (한국/미국 주식, 암호화폐 통일)
     - **AI 분석**: Claude API 기반 거래 신호
     - **포트폴리오**: 가상 페이퍼 트레이딩 (시장별 1,000,000 배정)
+    - **모니터링**: 자동매매 실행 상태·실패 원인·DB 보안 상태
     """
 )

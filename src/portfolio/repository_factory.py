@@ -6,7 +6,7 @@
 
 동작
 ----
-1. SUPABASE_URL/SUPABASE_KEY가 둘 다 설정되어 있고, 실제로 연결(health_check)에
+1. SUPABASE_URL과 키(SUPABASE_SERVICE_ROLE_KEY 우선, 없으면 SUPABASE_KEY)가 설정되어 있고, 실제로 연결(health_check)에
    성공하면 SupabasePortfolioRepository를 사용한다 (영구 저장).
 2. 그 외 모든 경우(키 없음, 패키지 미설치, 연결 실패 등)는
    SessionPortfolioRepository로 폴백한다 (앱이 죽지 않는다).
@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 
 from src.common.env_loader import check_required_keys
+from src.database.supabase_client import resolve_supabase_key
 from src.portfolio.base_repository import PortfolioRepository
 from src.portfolio.session_repository import SessionPortfolioRepository
 
@@ -41,8 +42,8 @@ def get_repository(force_refresh: bool = False) -> PortfolioRepository:
     if _cached_repository is not None and not force_refresh:
         return _cached_repository
 
-    keys = check_required_keys("SUPABASE_URL", "SUPABASE_KEY")
-    if keys["SUPABASE_URL"] and keys["SUPABASE_KEY"]:
+    keys = check_required_keys("SUPABASE_URL")
+    if keys["SUPABASE_URL"] and resolve_supabase_key():
         try:
             from src.portfolio.supabase_repository import SupabasePortfolioRepository
 

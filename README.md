@@ -16,7 +16,8 @@
 | 자동매매(페이퍼) | 매일 09:30 KST GitHub Actions, 시장별 후보 풀, RiskGuard(평가금액 기준 낙폭) | `src/trading/auto_trader.py` |
 | 실전 준비 | 업비트 BTC 봇, KIS 주식 봇(전 종목 스크리너), Kill Switch, 이중 잠금 | `src/execution/`, `src/trading/live_*` |
 | 백테스트 | 벡터화 엔진, Walk-forward, Sharpe·Sortino·Calmar·PF·Expectancy, **Monte Carlo** | `src/backtest/` |
-| 모니터링 | Slack·Discord·Telegram 알림, 하트비트 헬스체크 | `src/notification/`, `src/monitoring/` |
+| 모니터링 | 대시보드 🩺 탭(실행 상태·실패 원인), Slack·Discord·Telegram 알림, 하트비트 헬스체크 | `src/ui/monitoring_tab.py`, `src/notification/`, `src/monitoring/` |
+| 보안 | Supabase RLS 기본 거부 + 서버 전용 service_role 키 | `scripts/enable_rls.sql`, ADR 0003 |
 | 대시보드 | Streamlit (차트·AI 분석·포트폴리오), Streamlit Cloud 배포 | `src/ui/` |
 | 저장소 | Supabase(PostgreSQL) — 지갑·보유·거래 내역, 미설정 시 세션 폴백 | `src/portfolio/`, `src/database/` |
 | 배포 | Docker 이미지 + docker-compose(대시보드/자동매매/헬스체크) | `Dockerfile`, `docker-compose.yml` |

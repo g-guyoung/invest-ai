@@ -2,6 +2,18 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/). 날짜는 KST.
 
+## [0.7.0] — 2026-12-15
+
+### Added
+- Supabase RLS 적용 스크립트 `scripts/enable_rls.sql` — 전 테이블 기본 거부, 뷰 `security_invoker`, 함수 실행 권한 회수 (ADR 0003).
+- `SUPABASE_SERVICE_ROLE_KEY` 지원 (`resolve_supabase_key()` — 있으면 우선 사용, 없으면 `SUPABASE_KEY`), 키 역할 판별 `supabase_key_role()`.
+- 대시보드 **🩺 모니터링 탭** (`src/ui/monitoring_tab.py`) — 마지막 실행 상태, 실패 원인 분류(크레딧·키·한도·네트워크·시세)와 조치 안내, 최근 7일 자동매매 집계, DB 보안 상태.
+- `src/monitoring/status_board.py` — 상태판 계산(순수 함수) + Supabase 원격 하트비트 기록.
+- `system_heartbeats` 테이블 (`init_db.sql`, `enable_rls.sql`).
+
+### Changed
+- 자동매매 실행 보고가 하트비트를 Supabase에도 기록하고, `first_error`(최대 300자)를 남긴다.
+
 ## [0.6.0] — 2026-12-14
 
 ### Added
