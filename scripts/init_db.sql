@@ -199,6 +199,19 @@ CREATE TABLE IF NOT EXISTS wallet_trades (
 CREATE INDEX IF NOT EXISTS idx_wallet_trades_user_cat_time ON wallet_trades(user_id, category, executed_at DESC);
 
 -- ============================================================================
+-- 모니터링 하트비트 (Phase 8, 2026-12-15) — 대시보드 "🩺 모니터링" 탭이 읽는다.
+-- 자동매매가 실행될 때마다 컴포넌트당 1행을 덮어쓴다.
+-- 보안: 신규 프로젝트도 반드시 scripts/enable_rls.sql을 이어서 실행할 것.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS system_heartbeats (
+    component VARCHAR(50) PRIMARY KEY,
+    status VARCHAR(10) NOT NULL CHECK (status IN ('ok', 'degraded', 'failed')),
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
 -- 샘플 데이터 삽입
 -- ============================================================================
 

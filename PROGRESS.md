@@ -1,6 +1,6 @@
 # 📊 INVEST AI — 진행 상황 (PROGRESS.md)
 
-**최종 업데이트:** 2026-12-14 (미완성 항목 전수 정리 — 품질 기준·Phase 6~9 구현)
+**최종 업데이트:** 2026-12-15 (Supabase RLS 보안 + 대시보드 모니터링 탭)
 **현재 위치:** Phase 5~9 코드 완료 → 사용자 액션(크레딧 충전·SOFI 복구 SQL·키 발급) 후 운영 검증 단계
 
 > 세부 이력은 `CLAUDE.md` 6장, 최초 계획은 `PROJECT_ROADMAP.md`, 아키텍처는 `docs/ARCHITECTURE.md` 참고.
@@ -12,7 +12,7 @@
 | 항목 | 상태 |
 |---|---|
 | 코드 | Phase 1~5 완료 (수집 → 지표 → Claude 분석 → 페이퍼 트레이딩 → 리스크 가드) |
-| 테스트 | **468 passed / 0 failed**, 커버리지 83% (2026-12-14) |
+| 테스트 | **511 passed / 0 failed** (2026-12-15) |
 | 품질 | ruff 0건 · mypy 0건 (`pyproject.toml`), CI에서 매 PR 검사 |
 | 배포 | Streamlit Cloud (main push 시 자동 재배포) |
 | 저장소 | Supabase (Seoul) — 지갑/보유/거래내역 영구 저장 |
@@ -42,9 +42,10 @@
 | **6-2** | **RiskGuard 낙폭 평가금액(Mark-to-Market) 기준** — 손실 후 영구 차단 해소 | ✅ (2026-12-14) |
 | **6-3** | **백테스트 지표 보강**: Calmar·Profit Factor·Expectancy + Monte Carlo | ✅ (2026-12-14) |
 | **7** | **멀티 AI**: 공통 프롬프트(신뢰도 루브릭) + Claude/GPT/Gemini/로컬 LLM + 앙상블 투표 | ✅ (2026-12-14, 키 있으면 `AI_PROVIDERS`로 켬) |
-| **8** | **모니터링**: Slack·Discord·Telegram 알림 + 하트비트 헬스체크 | ✅ (2026-12-14, 알림 URL 등록 시 동작) |
+| **8** | **모니터링**: Slack·Discord·Telegram 알림 + 하트비트 헬스체크 + **대시보드 🩺 모니터링 탭**(실패 원인 자동 분류) | ✅ (2026-12-15) |
 | **9** | **Docker** 이미지 + compose + CI 빌드 검사 | ✅ (2026-12-14) |
-| 10 | Production 운영 (Supabase RLS, 실전 소액 검증) | ⏳ 사용자 결정·계좌 필요 |
+| **10-1** | **Supabase RLS** 기본 거부 + service_role 키 (`scripts/enable_rls.sql`, ADR 0003) | ✅ 코드 (2026-12-15, 사용자가 키 등록 → SQL 실행) |
+| 10 | Production 운영 (실전 소액 검증) | ⏳ 사용자 결정·계좌 필요 |
 
 ---
 
@@ -125,5 +126,23 @@
 | 테스트 없는 모듈 (Supabase 14%, 심볼 0%) | 22건 추가, 전체 76% → 83% |
 | README가 폐기된 파일 기준 | 전면 재작성 |
 
-남은 것(의도적으로 보류): Supabase RLS(다중 사용자 단계), 실전 주문 활성화(사용자 승인·계좌 필요),
+남은 것(의도적으로 보류): 실전 주문 활성화(사용자 승인·계좌 필요),
 Prometheus/Grafana(단일 사용자 규모에선 하트비트+알림으로 충분).
+
+---
+
+## 8. 2026-12-15 Supabase RLS + 모니터링 탭
+
+| 미완성이던 것 | 조치 |
+|---|---|
+| 모든 테이블이 RLS 없이 공개 (anon 키만 있으면 읽기·쓰기 가능) | `scripts/enable_rls.sql` 기본 거부 + 서버는 `SUPABASE_SERVICE_ROLE_KEY` |
+| 상태를 보려면 Actions 로그를 직접 열어야 함 | 대시보드 🩺 모니터링 탭 — 마지막 실행·실패 원인·조치·7일 집계·보안 상태 |
+| 하트비트 파일이 Actions 러너 안에서 사라짐 | Supabase `system_heartbeats`에도 기록 |
+
+**사용자 액션 (순서 중요)**
+1. Supabase → Project Settings → API Keys에서 service_role(secret) 키 복사
+2. Streamlit Cloud Secrets와 GitHub 저장소 Secrets에 `SUPABASE_SERVICE_ROLE_KEY`로 등록
+3. 대시보드 모니터링 탭에서 "DB 키: service_role ✅" 확인
+4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (system_heartbeats 테이블도 함께 생성)
+
+AI 분석은 사용자 결정(2026-12-15)으로 크레딧 충전 전까지 멈춰둔다. 모니터링 탭에 "AI API 크레딧 소진"으로 표시된다.

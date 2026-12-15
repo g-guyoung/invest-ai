@@ -45,7 +45,7 @@ src/
  ├── backtest/      # engine(벡터화·walk-forward·Calmar/PF/Expectancy) + monte_carlo
  ├── strategy/      # 규칙 전략(돌파·EMA·RSI) + screener
  ├── notification/  # Slack·Discord·Telegram 알림 (NOTIFY_* 환경변수)
- ├── monitoring/    # heartbeat — data/heartbeat.json + `--check` 헬스체크
+ ├── monitoring/    # heartbeat(data/heartbeat.json + `--check`) + status_board(대시보드 모니터링 탭 데이터)
  └── ui/            # Streamlit 대시보드 (실 사용 화면)
       ├── streamlit_app.py   # 메인 앱 — Streamlit Cloud 배포 대상
       ├── symbol_catalog.py  # 자유 검색 심볼 정규화 (고정 목록 없음)
@@ -254,13 +254,21 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
   - Phase 9: Dockerfile·compose (로컬 빌드·healthy 확인).
   - pytest **468 passed**, 커버리지 83%. 설계 결정은 `docs/adr/`.
 
-### 다음 할 일 (2026-12-14 갱신)
+- **2026-12-15 Supabase RLS + 모니터링 탭**
+  - `scripts/enable_rls.sql` — 전 테이블 RLS 기본 거부, 서버는 `SUPABASE_SERVICE_ROLE_KEY`(없으면 `SUPABASE_KEY`). ADR 0003.
+  - 대시보드 🩺 모니터링 탭 — 마지막 실행·실패 원인 분류·조치·7일 집계·DB 키 역할. 하트비트를 Supabase `system_heartbeats`에도 기록.
+  - 사용자 결정: AI 분석은 크레딧 충전 전까지 멈춰둔다 (Gemini 전환 안 함).
+  - pytest **511 passed**.
+
+### 다음 할 일 (2026-12-15 갱신)
+
+0. (사용자) service_role 키를 Streamlit·GitHub Secrets에 등록 → 모니터링 탭 확인 → `scripts/enable_rls.sql` 실행
 
 1. (사용자) **Anthropic 크레딧 충전** — 11/25부터 분석 전부 실패 중. 충전 후 Actions 수동 실행으로 확인.
 2. (사용자) SOFI 복구 SQL 실행 → `python scripts/go_live_report.py`로 최종 성과 확인
 3. (사용자, 선택) 알림 Secrets(`NOTIFY_WEBHOOK_URL` 또는 `TELEGRAM_*`), 멀티 AI 키 + `AI_PROVIDERS` 변수
 4. 크레딧 충전 후 1~2주 로그로 신뢰도 분포 확인 (쏠림 경고가 사라지는지)
-5. 캠페인 종료 후 운용 정책 결정 (계속 / 리셋 후 2차 / 중단), Supabase RLS(다중 사용자 단계)
+5. 캠페인 종료 후 운용 정책 결정 (계속 / 리셋 후 2차 / 중단)
 
 ### (이력) Phase 5 Part 4 당시의 다음 할 일 (Phase 5 Part 4 마무리 — 완료, 1개월 강제 소진 운영 관찰 단계)
 

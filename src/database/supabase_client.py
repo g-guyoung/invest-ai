@@ -5,13 +5,23 @@ Supabase PostgreSQL 클라이언트.
       가격 데이터, AI 분석 결과, 포트폴리오 정보 저장/조회.
 
 설정:
-    .env에 다음 필요:
+    .env(또는 Streamlit Secrets / GitHub Secrets)에 다음 필요:
     - SUPABASE_URL: Supabase 프로젝트 URL
-    - SUPABASE_KEY: Supabase Public/Anonymous 키
+    - SUPABASE_SERVICE_ROLE_KEY: 서버 전용 키 (권장, RLS를 우회하는 관리자 키)
+    - SUPABASE_KEY: Public/Anonymous 키 (SERVICE_ROLE_KEY가 없을 때만 사용, 하위 호환)
+
+보안 모델 (Phase 6, ADR 0003):
+    모든 테이블에 RLS를 켜고 anon 역할에는 정책을 하나도 주지 않는다(전부 거부).
+    이 앱은 브라우저가 아니라 서버(Streamlit 서버·GitHub Actions)에서만 DB에 접근하므로
+    서버에 service_role 키를 두면 RLS 적용 후에도 그대로 동작하고, 공개된 anon 키로는
+    아무것도 읽거나 쓸 수 없게 된다. 적용 절차는 scripts/enable_rls.sql 참고.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import logging
 import os
 from datetime import datetime
@@ -50,6 +60,66 @@ class SupabaseError(Exception):
     """Supabase 연동 에러."""
 
 
+SERVICE_ROLE_ENV = "SUPABASE_SERVICE_ROLE_KEY"
+ANON_KEY_ENV = "SUPABASE_KEY"
+
+
+def resolve_supabase_key() -> str | None:
+    """서버에서 쓸 Supabase 키를 고른다 (service_role 우선, 없으면 anon).
+
+    Purpose:
+        RLS 적용 후에는 anon 키로 테이블에 접근할 수 없다. 서버 전용 키가 있으면
+        그것을 쓰고, 아직 등록 전이면 기존 SUPABASE_KEY로 동작해 하위 호환을 지킨다.
+
+    Returns:
+        사용할 키 문자열, 둘 다 없으면 None.
+
+    Examples:
+        >>> import os
+        >>> os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None) is None or True
+        True
+    """
+    return os.getenv(SERVICE_ROLE_ENV) or os.getenv(ANON_KEY_ENV) or None
+
+
+def supabase_key_role(key: str | None) -> str:
+    """Supabase 키의 역할을 판별한다 (키 값 자체는 절대 로그에 남기지 않는다).
+
+    Purpose:
+        모니터링 화면에서 "RLS 적용 후에도 동작할 키인가?"를 보여주기 위함.
+
+    Parameters:
+        key: Supabase API 키. 레거시 JWT(eyJ...) 또는 신규 형식(sb_secret_/sb_publishable_).
+
+    Returns:
+        "service_role" | "anon" | "missing" | "unknown".
+
+    Examples:
+        >>> supabase_key_role(None)
+        'missing'
+        >>> supabase_key_role("sb_secret_abc")
+        'service_role'
+        >>> supabase_key_role("sb_publishable_abc")
+        'anon'
+    """
+    if not key:
+        return "missing"
+    if key.startswith("sb_secret_"):
+        return "service_role"
+    if key.startswith("sb_publishable_"):
+        return "anon"
+    parts = key.split(".")
+    if len(parts) != 3:
+        return "unknown"
+    try:
+        payload_b64 = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+    except (binascii.Error, ValueError):
+        return "unknown"
+    role = payload.get("role") if isinstance(payload, dict) else None
+    return role if role in {"service_role", "anon"} else "unknown"
+
+
 class SupabaseClient:
     """Supabase PostgreSQL 클라이언트."""
 
@@ -59,17 +129,17 @@ class SupabaseClient:
 
         Parameters:
             url: Supabase 프로젝트 URL (기본: .env의 SUPABASE_URL)
-            key: Supabase 공개 키 (기본: .env의 SUPABASE_KEY)
+            key: Supabase 키 (기본: SUPABASE_SERVICE_ROLE_KEY, 없으면 SUPABASE_KEY)
 
         Raises:
             SupabaseError: URL 또는 KEY가 없는 경우
         """
         self.url = url or os.getenv("SUPABASE_URL")
-        self.key = key or os.getenv("SUPABASE_KEY")
+        self.key = key or resolve_supabase_key()
 
         if not self.url or not self.key:
             raise SupabaseError(
-                "SUPABASE_URL과 SUPABASE_KEY를 .env에 설정해주세요."
+                "SUPABASE_URL과 SUPABASE_SERVICE_ROLE_KEY(또는 SUPABASE_KEY)를 .env에 설정해주세요."
             )
 
         try:
@@ -677,6 +747,91 @@ class SupabaseClient:
             return _rows(result)
         except Exception as e:
             logger.error(f"거래 내역 조회 실패({category}): {e}")
+            return []
+
+    # ========================================================================
+    # System Heartbeats (Phase 8: 모니터링 — 대시보드에서 실행 상태 확인)
+    # ========================================================================
+
+    def upsert_heartbeat(
+        self, component: str, status: str, details: dict[str, Any], recorded_at: str
+    ) -> bool:
+        """
+        컴포넌트의 마지막 실행 기록을 저장한다 (컴포넌트당 1행, 덮어씀).
+
+        Parameters:
+            component: 실행 주체 (예: "auto_trader")
+            status: "ok" / "degraded" / "failed"
+            details: 부가 수치 (JSON 직렬화 가능)
+            recorded_at: 실행 시각 (UTC ISO-8601)
+
+        Returns:
+            성공 여부
+        """
+        try:
+            self.client.table("system_heartbeats").upsert(
+                {
+                    "component": component,
+                    "status": status,
+                    "details": details,
+                    "recorded_at": recorded_at,
+                },
+                on_conflict="component",
+            ).execute()
+            return True
+        except Exception as e:
+            logger.error(f"하트비트 저장 실패({component}): {e}")
+            return False
+
+    def get_heartbeat(self, component: str) -> dict[str, Any] | None:
+        """
+        컴포넌트의 마지막 실행 기록을 조회한다.
+
+        Parameters:
+            component: 실행 주체
+
+        Returns:
+            {"component", "timestamp", "status", "details"} 형태 (heartbeat.py와 동일 키), 없으면 None
+        """
+        try:
+            rows = _rows(
+                self.client.table("system_heartbeats").select("*")
+                .eq("component", component).limit(1).execute()
+            )
+        except Exception as e:
+            logger.error(f"하트비트 조회 실패({component}): {e}")
+            return None
+        if not rows:
+            return None
+        row = rows[0]
+        return {
+            "component": row.get("component", component),
+            "timestamp": row.get("recorded_at"),
+            "status": row.get("status"),
+            "details": row.get("details") or {},
+        }
+
+    def get_recent_trades(self, user_id: int, since_iso: str, limit: int = 500) -> list[dict[str, Any]]:
+        """
+        전 카테고리의 최근 거래를 조회한다 (모니터링 집계용).
+
+        Parameters:
+            user_id: 사용자 ID
+            since_iso: 이 시각(ISO-8601) 이후 거래만
+            limit: 최대 개수
+
+        Returns:
+            거래 딕셔너리 리스트 (최신순), 실패 시 빈 리스트
+        """
+        try:
+            result = (
+                self.client.table("wallet_trades").select("*")
+                .eq("user_id", user_id).gte("executed_at", since_iso)
+                .order("executed_at", desc=True).limit(limit).execute()
+            )
+            return _rows(result)
+        except Exception as e:
+            logger.error(f"최근 거래 조회 실패: {e}")
             return []
 
     # ========================================================================

@@ -3,7 +3,7 @@ name: AI Auto Trading (Paper Trading)
 # Phase 5 — Streamlit Cloud는 상시 백그라운드 job을 지원하지 않으므로,
 # GitHub Actions cron으로 매일 자동매매 엔진(src/trading/auto_trader.py)을 실행한다.
 #
-# 필요한 저장소 Secrets: ANTHROPIC_API_KEY / SUPABASE_URL / SUPABASE_KEY
+# 필요한 저장소 Secrets: ANTHROPIC_API_KEY / SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY(권장, RLS 적용 후 필수) / SUPABASE_KEY
 # (선택) 멀티 AI: OPENAI_API_KEY / GEMINI_API_KEY + 저장소 Variables의 AI_PROVIDERS (예: claude,gemini)
 # (선택) 알림: NOTIFY_WEBHOOK_URL 또는 TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
 #
@@ -47,6 +47,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AI_PROVIDERS: ${{ vars.AI_PROVIDERS || 'claude' }}
