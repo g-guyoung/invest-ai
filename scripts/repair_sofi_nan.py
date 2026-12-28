@@ -162,8 +162,10 @@ def main(argv: list[str] | None = None) -> int:
         held = sum(_number(h["qty"]) for h in client.get_holdings(1, CATEGORY, strict=True) if h["symbol"] == SYMBOL)
         trades = [t for t in client.export_table("wallet_trades", "id") if t["category"] == CATEGORY]
         for t in trades:
-            if t["symbol"] == SYMBOL:
-                print(f"거래 {t['id']}: {t['executed_at']} {t['trade_type']} {t['qty']}주 @ {t['price']} = {t['amount']}")
+            print(f"거래 {t['id']}: {t['executed_at'][:19]} {t['trade_type']} {t['symbol']} {t['qty']} @ {t['price']} = {t['amount']}")
+        for h in client.get_holdings(1, CATEGORY, strict=True):
+            print(f"보유 {h['symbol']}: {h['qty']} @ {h['avg_price']}")
+        print(f"지갑 현금 {wallet['cash']} / 초기 {wallet['initial_balance']} / 갱신 {wallet['updated_at']}")
         close = fetch_close(INCIDENT_DATE)
         plan = plan_repair(trades, held, _number(wallet["cash"]), _number(wallet["initial_balance"]), close)
         if plan is None:
