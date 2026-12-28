@@ -91,7 +91,7 @@
    `TELEGRAM_BOT_TOKEN`+`TELEGRAM_CHAT_ID` 등록.
 0-2. (선택) 멀티 AI — `OPENAI_API_KEY`/`GEMINI_API_KEY` Secrets + 저장소 Variables `AI_PROVIDERS=claude,gemini`.
 
-1. **Supabase 데이터 복구** — `scripts/repair_2026-09-04_sofi_nan.sql`을 SQL Editor에서 순서대로 실행
+1. ~~Supabase 데이터 복구~~ (2026-12-28 완료, 9장) — 복구 SQL을 SQL Editor에서 순서대로 실행
    (SOFI 2026-09-04 종가 1개만 입력하면 됨). 안 하면 미국 주식 매수 차단이 계속된다.
 2. **로컬 PC에서 `git pull`** — 이번 정비 커밋 4개 반영.
 3. **GO/NO-GO 리포트 실행** — 복구 후 `python scripts/go_live_report.py` (Supabase 원장 기준 최종 성과).
@@ -155,8 +155,10 @@ AI 분석은 사용자 결정(2026-12-15)으로 크레딧 충전 전까지 멈�
 상세 변경은 `CHANGELOG.md` 0.8.0, 운영 방법은 `docs/OPERATIONS_RUNBOOK.md`.
 
 **실제 실행 결과 (2026-12-28, main)**
-- 실전 판정: 🔴 NO-GO. 평균 손익률 -24.6% (한국 -11.1%, 미국 -26.3%, 암호화폐 -36.2%), 강제매수 16/31건(52%).
-  미국 수치에는 SOFI 오류로 사라진 현금(약 23%p)이 포함돼 있어 복구 SQL 실행 후 다시 봐야 한다.
+- 복구 후 실전 판정: 🔴 NO-GO. 평균 손익률 -16.4% (🇰🇷 한국 주식 -11.1%, 🇺🇸 미국 주식 -1.9%, ₿ 암호화폐 -36.2%), 강제매수 16/31건(52%).
+- 사라졌던 미국 주식 가상 현금 복구 완료: 736,884.63 → 980,977.25.
+  SOFI NaN 매도 199,171.57(10,931.48주 × 18.22)과, 새로 찾은 8/29~31 NaN 매수 44,921.05를 되돌렸다.
+  세 시장 모두 현금·수량이 거래 기록과 일치하며, `scripts/audit_ledger.py`가 매일 확인한다.
 - 손절 6건, 익절 1건 체결. 이후 AI 분석은 크레딧 소진으로 일시 중지, 워크플로 정상 종료.
 
 **사용자 액션 (순서 중요)**
@@ -164,9 +166,7 @@ AI 분석은 사용자 결정(2026-12-15)으로 크레딧 충전 전까지 멈�
 2. Supabase service_role 키를 Streamlit Secrets와 GitHub Secrets에 `SUPABASE_SERVICE_ROLE_KEY`로 등록
 3. Streamlit Secrets에 `DASHBOARD_PASSWORD` 등록 — **등록 전에는 대시보드가 잠겨 열리지 않음**
 4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (자산 기록 테이블도 이때 생성)
-5. SOFI 복구 SQL(`scripts/repair_2026-09-04_sofi_nan.sql`)을 아직 안 했다면 실행
-6. Actions → Go-Live Report 실행으로 실제 성과 확인
-7. (원할 때) Anthropic 크레딧 충전 → AI 분석 자동 재개
+5. (원할 때) Anthropic 크레딧 충전 → AI 분석 자동 재개
 
 **의도적으로 보류**
 - 실전 주문 활성화: 판정 리포트 GO + 사용자 승인 + 브로커 키가 모두 필요
