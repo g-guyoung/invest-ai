@@ -165,7 +165,8 @@ def audit(client: SupabaseClient, trades: Sequence[Mapping[str, Any]]) -> None:
         wallet = client.get_wallet(1, category, strict=True)
         if wallet is None:
             raise SupabaseError(f"{category} 지갑을 읽을 수 없습니다.")
-        cash, quantities = _number(wallet["initial_balance"]), {}
+        cash = _number(wallet["initial_balance"])
+        quantities: dict[str, float] = {}
         for t in (t for t in trades if t["category"] == category and _is_valid(t)):
             sign = 1 if t["trade_type"] == "BUY" else -1
             cash -= sign * _number(t["amount"])
