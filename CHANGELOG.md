@@ -5,13 +5,21 @@
 ## [0.9.0] — 2026-12-28
 
 ### Added
+- 매매 신호 분류 모델 `src/ml/` + `MLAnalyzer`(`AI_PROVIDERS=ml`) — 과거 시세로 학습, 크레딧 불필요 (ADR 0005).
+- `train_model.yml` — 매주 재학습해 `models/`에 커밋, 모델 코드가 바뀐 PR에서는 성적만 출력.
+- 오늘의 신호를 `system_heartbeats`의 `ml_signals`에 기록 (대시보드용).
+- 종목당 보유 한도 — 같은 종목에 BUY가 반복돼도 시장 자산의 30%(암호화폐 20%)까지만 매수.
 - 대시보드 첫 화면 **🏠 한눈에 보기** (`src/ui/overview_tab.py`) — 세 시장 평균 수익률, 시장별 자산, 자산 구성, 보유 종목 수익률, 자산 곡선, 최근 거래.
 - **🔮 AI 신호** 탭 (`src/ui/signals_tab.py`) — 분류 모델의 오늘 신호(`system_heartbeats`의 `ml_signals`)와 검증 성적표(`models/metrics.json`).
 
 ### Changed
+- 자동매매 워크플로의 기본 분석기가 `claude`에서 `ml`로 바뀌었다. 비용이 없는 분석기는 후보 전체를 분석한다.
 - **대시보드 기본값을 잠금으로 변경**: `DASHBOARD_PASSWORD`가 없으면 화면이 열리지 않는다. 로컬 전용은 `DASHBOARD_ALLOW_OPEN=true`.
 - 통화가 다른 세 시장의 금액을 그대로 더하던 "전체 통산 자산"을 평균 수익률로 교체.
 - 휴대폰에서는 사이드바를 접은 채로 시작. Streamlit 1.50 이상 필요.
+
+### Fixed
+- 분석기를 만들지 못하면(키·모델 없음) 손절·익절까지 멈추던 문제.
 
 ## [0.8.1] — 2026-12-28
 

@@ -162,12 +162,19 @@ def _rules() -> BaseAnalyzer:
     return RuleBasedAnalyzer()
 
 
+def _ml() -> BaseAnalyzer:
+    from src.engine.ml_analyzer import MLAnalyzer
+
+    return MLAnalyzer()
+
+
 #: AI_PROVIDERS에 쓸 수 있는 이름 → 생성 함수 (Plugin Registry).
 ANALYZER_BUILDERS: dict[str, Callable[[], BaseAnalyzer]] = {
     "claude": _claude,
     "openai": _openai,
     "gemini": _gemini,
     "local": _local,
+    "ml": _ml,  # 시세로 학습한 분류 모델 (토큰 비용 0)
     "rules": _rules,  # AI 미사용 (토큰 비용 0)
 }
 

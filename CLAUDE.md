@@ -36,6 +36,7 @@ src/
  ├── fetcher/       # 데이터 수집기 (binance_fetcher.py, yahoo_fetcher.py, fetcher_registry.py, base_fetcher.py)
  ├── engine/        # AI 분석 엔진 (indicators, base_analyzer, prompting(공통 프롬프트·신뢰도 루브릭),
  │                  #   llm_analyzer(템플릿), claude_analyzer, http_analyzers(GPT·Gemini·로컬), ensemble_analyzer, market_profiles)
+ ├── ml/            # 매매 신호 분류 모델 (features / dataset / training / model_store / snapshot)
  ├── common/        # 공통 유틸 (retry.py, env_loader.py — .env/Streamlit secrets 통합 로더)
  ├── trading/       # auto_trader.py, deployment_pacing.py, auto_trader_logger.py
  ├── execution/     # base_broker / paper_broker / risk_guard / broker_factory (실전 전환 3중 잠금)
@@ -55,7 +56,8 @@ config/
 data/
 docs/              # ARCHITECTURE.md, DATABASE_SCHEMA.md, DEPLOYMENT_GUIDE.md, PHASE_6_DESIGN.md,
                    # IMPROVEMENT_CHECKLIST.md, reference/(학교 과제 기획서·프로토타입)
-scripts/           # init_db.sql, analyze_auto_trading.py, go_live_report.py, audit_ledger.py(매일 원장 감사), backup_db.py
+models/            # 학습된 분류 모델 + metrics.json (train_model.yml이 매주 커밋)
+scripts/           # train_model.py, init_db.sql, analyze_auto_trading.py, go_live_report.py, audit_ledger.py(매일 원장 감사), backup_db.py
 .github/workflows/ # auto_trade.yml(매일 자동매매+분석 요약+keepalive), tests.yml(CI: ruff·mypy·pytest·docker), backtest_btc.yml
 pyproject.toml     # ruff / mypy / pytest 설정 (품질 기준 — CI가 강제)
 Dockerfile, docker-compose.yml
@@ -265,6 +267,11 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
   - 실전 판정 리포트·캠페인 종료 후 강제매수·지갑 덮어쓰기 버그 수정. 상세는 `CHANGELOG.md` 0.8.0.
   - 운영 방법은 `docs/OPERATIONS_RUNBOOK.md`, 남은 사용자 액션은 `PROGRESS.md` 9장.
   - 저장소가 공개이므로 DB 백업·개인정보를 커밋하거나 Actions 결과물로 올리지 않는다.
+
+- **Phase 2 Part 3 (분류 모델): 완료** (2026-12-28)
+  - `AI_PROVIDERS=ml`이 GitHub 자동매매의 기본값. LLM 크레딧 없이 신호를 낸다. 상세는 ADR 0005, `PROGRESS.md` 10장.
+  - 첫 성적은 세 시장 모두 우위 미확인(`edge_verified: false`). 실전 매매 근거로 쓰지 않는다.
+  - scikit-learn 버전을 바꾸면 모델을 다시 학습해야 한다 (Actions → Train Signal Model).
 
 ### (이력) 다음 할 일 (2026-12-15 갱신)
 
