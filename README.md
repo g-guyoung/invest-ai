@@ -55,7 +55,7 @@ docker compose run --rm healthcheck                  # 26시간 내 정상 실�
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LOCAL_LLM_BASE_URL` | 추가 AI (없으면 자동 제외) |
 | `SUPABASE_URL`, `SUPABASE_KEY` | 포트폴리오 영구 저장 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 서버 전용 DB 키 (RLS 적용 후 필수) |
-| `DASHBOARD_PASSWORD` | 대시보드 잠금 (없으면 누구나 접속 가능) |
+| `DASHBOARD_PASSWORD` | 대시보드 비밀번호 (없으면 화면이 잠김. 로컬 전용은 `DASHBOARD_ALLOW_OPEN=true`) |
 | `KILL_SWITCH`, `AI_CREDIT_PAUSE` | 비상 정지 / 크레딧 소진 시 일시 중지 |
 | `NOTIFY_WEBHOOK_URL` 또는 `TELEGRAM_BOT_TOKEN`+`TELEGRAM_CHAT_ID` | 실행 결과·장애 알림 |
 | `UPBIT_*`, `KIS_*`, `LIVE_TRADING*` | 실전 매매 (기본 비활성, 런북 참고) |

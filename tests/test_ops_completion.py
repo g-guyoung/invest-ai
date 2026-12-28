@@ -53,7 +53,7 @@ CREDIT_ERROR = "Claude 분석 실패: 400 Your credit balance is too low to acce
 def _isolated(monkeypatch):
     """세션 저장소로 고정하고 관련 환경변수를 비운다."""
     for name in ("SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SERVICE_ROLE_KEY",
-                 "KILL_SWITCH", "AI_CREDIT_PAUSE", "DASHBOARD_PASSWORD"):
+                 "KILL_SWITCH", "AI_CREDIT_PAUSE", "DASHBOARD_PASSWORD", "DASHBOARD_ALLOW_OPEN"):
         monkeypatch.delenv(name, raising=False)
     repository_factory.reset_cache()
     yield
@@ -512,13 +512,14 @@ class TestDashboardApp:
         assert app.error and not app.tabs
         app.text_input[0].set_value("pw")
         app.button[0].click().run()
-        assert not app.exception and len(app.tabs) == 4
+        assert not app.exception and len(app.tabs) == 6
 
     def test_ai_called_only_on_click(self, app, monkeypatch):
         analyzer = _Analyzer(Signal.BUY)
         monkeypatch.setattr("src.engine.ensemble_analyzer.create_analyzer", lambda: analyzer)
         monkeypatch.setattr("src.fetcher.fetcher_registry.FetcherRegistry.get_ohlcv",
                             lambda **k: _ohlcv(100).assign(open_time=pd.date_range("2026-01-01", periods=100)))
+        monkeypatch.setenv("DASHBOARD_ALLOW_OPEN", "true")
         app.run()
         app.sidebar.text_input[0].set_value("005930").run()
         assert not app.exception and analyzer.calls == []
