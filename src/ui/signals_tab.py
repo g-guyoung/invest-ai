@@ -240,7 +240,7 @@ def _render_market_metrics(market: Mapping[str, Any]) -> None:
     accuracy, baseline = _number(holdout.get("accuracy")), _number(holdout.get("baseline_accuracy"))
     balanced = _number(holdout.get("balanced_accuracy"))
     buy = holdout.get("buy") or {}
-    hit, buy_return = _number(buy.get("hit_rate")), _number(buy.get("mean_return"))
+    hit, buy_return = _number(buy.get("hit_rate")), _number(buy.get("mean_return_net"))  # 거래 비용을 뺀 값
     average = _number(holdout.get("all_mean_return"))
     cards: list[tuple[str, str, str]] = []
     if accuracy is not None:
@@ -251,8 +251,8 @@ def _render_market_metrics(market: Mapping[str, Any]) -> None:
     if hit is not None:
         cards.append(("매수 신호 적중률", f"{hit:.1%}", f"매수 신호 {int(buy.get('n') or 0):,}건"))
     if buy_return is not None:
-        cards.append(("매수 신호 뒤 평균 수익", f"{buy_return:+.2%}",
-                      "" if average is None else f"전체 평균 {average:+.2%}"))
+        cards.append(("매수 신호 뒤 수익 (비용 제외)", f"{buy_return:+.2%}",
+                      "" if average is None else f"아무 때나 샀다면 {average:+.2%}"))
     if cards:
         for column, (label, value, note) in zip(st.columns(len(cards)), cards, strict=True):
             column.metric(label, value)
