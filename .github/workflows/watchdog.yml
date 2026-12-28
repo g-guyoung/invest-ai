@@ -1,0 +1,45 @@
+name: Watchdog
+
+# 자동매매 워크플로가 "아예 안 돌고 있는" 상황을 잡는다.
+# 매매 워크플로 자신의 실패 알림은 실행이 시작돼야 나오므로, 2026-10-28처럼 GitHub가
+# 스케줄을 꺼 버리면 아무 알림이 없었다. 이 감시는 별도 일정으로 돌며 실패하면
+# GitHub가 저장소 주인에게 메일을 보낸다. 비밀값은 쓰지 않는다.
+on:
+  schedule:
+    # 매일 14:47 UTC = 한국시간 23:47. 정각은 GitHub 지연이 심해 피한다.
+    - cron: "47 14 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write  # 꺼진 워크플로 다시 켜기
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      MAX_AGE_HOURS: "36"
+    steps:
+      - name: 두 워크플로를 활성 상태로 유지 (60일 규칙)
+        run: |
+          state=$(gh api "repos/$REPO/actions/workflows/auto_trade.yml" --jq .state)
+          echo "auto_trade.yml: $state"
+          for wf in auto_trade.yml watchdog.yml; do
+            gh api -X PUT "repos/$REPO/actions/workflows/$wf/enable"
+          done
+          [ "$state" = "active" ] || echo "::warning::자동매매 스케줄이 꺼져 있어 다시 켰습니다 ($state)"
+      - name: 최근 성공 실행 확인
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/auto_trade.yml/runs?status=success&per_page=1" \
+                   --jq '.workflow_runs[0].run_started_at // empty')
+          if [ -z "$last" ]; then
+            echo "::error::자동매매가 성공한 기록이 없습니다."; exit 1
+          fi
+          age=$(( ($(date -u +%s) - $(date -u -d "$last" +%s)) / 3600 ))
+          echo "마지막 성공: $last (${age}시간 전)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$age" -gt "$MAX_AGE_HOURS" ]; then
+            echo "::error::자동매매가 ${age}시간 동안 성공하지 못했습니다 (한도 ${MAX_AGE_HOURS}시간)."; exit 1
+          fi

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """src/engine/market_profiles.py 에 대한 pytest 테스트."""
 
 from __future__ import annotations

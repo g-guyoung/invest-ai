@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 포트폴리오 저장소 인터페이스 (Repository Pattern).
 
@@ -20,14 +19,15 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional
+
+from src.portfolio.constants import PortfolioState
 
 
 class PortfolioRepository(ABC):
     """포트폴리오 영속성 계층의 공통 인터페이스."""
 
     @abstractmethod
-    def load_into(self, session_state: dict) -> None:
+    def load_into(self, session_state: PortfolioState) -> None:
         """session_state["portfolio"]가 없으면 채워 넣는다.
 
         구현체는 이미 "portfolio" 키가 있으면 아무 것도 하지 않아야 한다
@@ -55,9 +55,9 @@ class PortfolioRepository(ABC):
         amount: float,
         book: dict,
         source: str = "MANUAL",
-        ai_signal: Optional[str] = None,
-        ai_confidence: Optional[float] = None,
-        ai_reason: Optional[str] = None,
+        ai_signal: str | None = None,
+        ai_confidence: float | None = None,
+        ai_reason: str | None = None,
     ) -> None:
         """매수/매도 체결 직후, 갱신된 book 상태를 저장소에 반영한다.
 

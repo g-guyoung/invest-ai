@@ -80,3 +80,24 @@ def test_missing_log_returns_none(analyzer, tmp_path, monkeypatch) -> None:
     """실패: 로그 파일이 없으면 예외 대신 None을 돌려준다."""
     monkeypatch.setattr(analyzer, "_PROJECT_ROOT", tmp_path)
     assert analyzer.load_log() is None
+
+
+def test_confidence_collapse_warning(analyzer) -> None:
+    """캘리브레이션 감시: 신뢰도가 한 값(0.55)에 쏠리면 리포트에 경고가 나온다."""
+    df = _logger_style_df(["55.00%"] * 7 + ["80.00%"] * 3)
+    overall = analyzer.analyze_overall(df)
+    report = analyzer.print_report(
+        overall, analyzer.analyze_by_category(df), analyzer.analyze_by_signal(df), analyzer.analyze_by_date(df.copy())
+    )
+    assert overall["confidence_dist"]["mode_share"] == pytest.approx(0.7)
+    assert "쏠려 있습니다" in report
+
+
+def test_spread_confidence_has_no_warning(analyzer) -> None:
+    """정상 분포에서는 경고가 나오지 않는다."""
+    df = _logger_style_df(["31.00%", "48.00%", "62.00%", "77.00%"])
+    overall = analyzer.analyze_overall(df)
+    report = analyzer.print_report(
+        overall, analyzer.analyze_by_category(df), analyzer.analyze_by_signal(df), analyzer.analyze_by_date(df.copy())
+    )
+    assert "쏠려 있습니다" not in report

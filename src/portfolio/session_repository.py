@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 세션 전용 포트폴리오 저장소 (Supabase 미설정 시 기본 폴백).
 
@@ -8,10 +7,8 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from src.portfolio.base_repository import PortfolioRepository
-from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE
+from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE, PortfolioState
 
 
 class SessionPortfolioRepository(PortfolioRepository):
@@ -20,7 +17,7 @@ class SessionPortfolioRepository(PortfolioRepository):
     영구 저장을 하지 않으므로 새로고침/프로세스 재시작 시 초기화된다.
     """
 
-    def load_into(self, session_state: dict) -> None:
+    def load_into(self, session_state: PortfolioState) -> None:
         """포트폴리오 구조가 없으면 카테고리별 초기 현금으로 새로 만든다."""
         if "portfolio" not in session_state:
             session_state["portfolio"] = {
@@ -39,9 +36,9 @@ class SessionPortfolioRepository(PortfolioRepository):
         amount: float,
         book: dict,
         source: str = "MANUAL",
-        ai_signal: Optional[str] = None,
-        ai_confidence: Optional[float] = None,
-        ai_reason: Optional[str] = None,
+        ai_signal: str | None = None,
+        ai_confidence: float | None = None,
+        ai_reason: str | None = None,
     ) -> None:
         """세션 저장소는 book 자체가 이미 session_state 안의 객체이므로 별도 작업이 필요 없다."""
         return None

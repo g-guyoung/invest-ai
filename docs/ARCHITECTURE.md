@@ -259,3 +259,45 @@ Phase 5 설계를 아래 FigJam 보드에 시각화해 두었다 (시스템 아�
 새 방향을 정할 때마다 이 보드를 계속 갱신한다 (CLAUDE.md 9번 항목 참고).
 
 - https://www.figma.com/board/1jZsBJwmNW6I6i4orviKNZ
+
+
+---
+
+## 2026-12-14 추가 구성요소
+
+```
+                 ┌──────────────── src/engine ────────────────┐
+OHLCV+지표 ─▶ prompting.build_analysis_prompt (신뢰도 루브릭)   │
+                 │   LLMAnalyzer (검증→재시도→파싱, Template)     │
+                 │    ├─ ClaudeAnalyzer        (anthropic SDK)   │
+                 │    ├─ OpenAICompatibleAnalyzer (GPT/Ollama)    │
+                 │    └─ GeminiAnalyzer        (REST)             │
+                 │   EnsembleAnalyzer (가중 투표) ◀─ create_analyzer(AI_PROVIDERS)
+                 └──────────────────────┬─────────────────────┘
+                                        ▼
+AutoTrader ─▶ valuation.value_book (평가금액) ─▶ RiskGuard ─▶ session_portfolio/Supabase
+     │
+     └─▶ monitoring.heartbeat.write_heartbeat ─▶ data/heartbeat.json ─▶ `--check` (종료코드)
+     └─▶ notification.build_notifier_from_env ─▶ Slack / Discord / Telegram
+
+backtest.engine ─▶ BacktestResult(+Calmar·PF·Expectancy·trade_returns) ─▶ monte_carlo_trades
+Dockerfile / docker-compose: dashboard · auto-trader(jobs) · healthcheck(jobs)
+```
+
+설계 결정 기록: `docs/adr/0001-mark-to-market-drawdown.md`, `docs/adr/0002-multi-ai-ensemble.md`.
+
+## 2026-12-28 추가 구성요소 — 자동매매 1회 실행 흐름
+
+```
+지갑 로드 ──실패──▶ 매매 없이 중단 + 알림
+   │
+직전 자산 기록 로드 (일일 손실 기준)
+   │
+run_exits: 보유 종목 전체 ─ exit_rules ─▶ 손절/익절 매도
+   │
+run_once × 감시 종목: AI 분석 ─▶ RiskGuard ─▶ 매수/매도
+   │        └─ 크레딧 소진 ─▶ 남은 종목 건너뜀 (일시 중지)
+equity_snapshots 기록 ─▶ 하트비트 ─▶ 알림
+
+Watchdog(별도 일정) ─▶ 위 흐름이 36시간 안에 성공했는지 확인
+```

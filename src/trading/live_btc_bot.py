@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 실전 비트코인 현물 봇 (업비트 KRW-BTC, 소액 전용) — 일봉 돌파(Donchian) 전략.
 
@@ -37,10 +36,11 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -106,20 +106,20 @@ class BotDecision:
     timestamp: str = ""
     dry_run: bool = True
     strategy: str = ""
-    target_position: Optional[float] = None  # 전략의 목표 포지션 (0=현금, 1=보유)
-    last_close: Optional[float] = None  # 마지막 "완성된" 일봉 종가
+    target_position: float | None = None  # 전략의 목표 포지션 (0=현금, 1=보유)
+    last_close: float | None = None  # 마지막 "완성된" 일봉 종가
     action: str = "NONE"  # NONE | BUY | SELL
     reason: str = ""
     executed: bool = False
     message: str = ""
-    error: Optional[str] = None
+    error: str | None = None
     price: float = 0.0
     qty: float = 0.0
     avg_buy_price: float = 0.0
     krw_cash: float = 0.0
 
 
-def drop_incomplete_candle(df: Any, now_utc: Optional[datetime] = None) -> Any:
+def drop_incomplete_candle(df: Any, now_utc: datetime | None = None) -> Any:
     """진행 중인(아직 닫히지 않은) 오늘 일봉을 제거한다.
 
     업비트 일봉의 open_time은 UTC 00:00이다. open_time이 "오늘(UTC)" 이후인 봉은
@@ -134,7 +134,7 @@ def drop_incomplete_candle(df: Any, now_utc: Optional[datetime] = None) -> Any:
     """
     import pandas as pd
 
-    now = now_utc or datetime.now(timezone.utc)
+    now = now_utc or datetime.now(UTC)
     today_start = pd.Timestamp(now.date())  # tz-naive UTC 자정
     return df[df["open_time"] < today_start].reset_index(drop=True)
 
@@ -154,10 +154,10 @@ class LiveBtcBot:
     def __init__(
         self,
         broker: UpbitBroker,
-        strategy: Optional[BaseStrategy] = None,
-        config: Optional[LiveBotConfig] = None,
-        risk_guard: Optional[RiskGuard] = None,
-        candles_fn: Optional[Callable[[], Any]] = None,
+        strategy: BaseStrategy | None = None,
+        config: LiveBotConfig | None = None,
+        risk_guard: RiskGuard | None = None,
+        candles_fn: Callable[[], Any] | None = None,
         today_fn: Callable[[], date] = date.today,
     ) -> None:
         self.broker = broker
@@ -224,7 +224,7 @@ class LiveBtcBot:
         except BrokerError as exc:
             decision.error = f"브로커 오류: {exc}"
             logger.error(decision.error)
-        except Exception as exc:  # noqa: BLE001 - 봇이 죽지 않도록
+        except Exception as exc:
             decision.error = f"예상치 못한 오류: {type(exc).__name__}: {exc}"
             logger.exception("live_btc_bot 실행 중 오류")
         self._append_log(decision)
@@ -349,7 +349,7 @@ def _build_broker(live: bool) -> UpbitBroker:
     )
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI 진입점. 기본은 dry-run, --live일 때만 실제 주문."""
     parser = argparse.ArgumentParser(description="업비트 BTC 현물 봇 — 일봉 돌파 전략 (기본 dry-run)")
     parser.add_argument("--live", action="store_true", help="실제 주문 실행 (LIVE_TRADING 이중 잠금 필요)")

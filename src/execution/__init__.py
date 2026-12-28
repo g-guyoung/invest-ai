@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """실전/가상 주문 실행 계층 (Execution Layer)."""
 
 from src.execution.base_broker import (

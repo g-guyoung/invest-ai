@@ -201,6 +201,31 @@ CREATE INDEX idx_portfolio_history_user_time ON portfolio_history(user_id, recor
 
 ---
 
+### 8️⃣ `system_heartbeats` - 실행 상태 (모니터링, 2026-12-15)
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| component | VARCHAR(50) PK | 실행 주체 (`auto_trader`) |
+| status | VARCHAR(10) | `ok` / `degraded` / `failed` |
+| details | JSONB | 분석 수·체결 수·오류 수·`first_error` |
+| recorded_at | TIMESTAMPTZ | 실행 시각 (UTC) |
+
+컴포넌트당 1행을 덮어쓴다. 대시보드 🩺 모니터링 탭이 읽는다.
+
+### 9️⃣ `equity_snapshots` - 일별 자산 기록 (2026-12-28)
+
+| 컬럼 | 설명 |
+|---|---|
+| `user_id`, `category`, `snapshot_date` | 하루에 시장당 1행 (유일) |
+| `cash`, `holdings_value` | 현금과 보유 종목 평가금액. 시세를 못 구한 날은 기록하지 않음 |
+
+자산 곡선, 최대 낙폭, 일일 손실 한도의 기준값으로 쓴다.
+
+### 🛡️ 보안 (RLS)
+`scripts/enable_rls.sql` 적용 후 모든 테이블은 RLS 기본 거부다. 서버는 `SUPABASE_SERVICE_ROLE_KEY`로만 접근한다 (ADR 0003).
+
+---
+
 ## 📊 데이터 흐름 다이어그램
 
 ```

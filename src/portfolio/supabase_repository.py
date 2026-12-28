@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Supabase 기반 포트폴리오 저장소 (영구 저장, Phase 5 Part 3).
 
@@ -22,11 +21,10 @@ Supabase 기반 포트폴리오 저장소 (영구 저장, Phase 5 Part 3).
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
-from src.database.supabase_client import SupabaseClient
+from src.database.supabase_client import SupabaseClient, SupabaseError
 from src.portfolio.base_repository import PortfolioRepository
-from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE
+from src.portfolio.constants import CATEGORIES, INITIAL_BALANCE, PortfolioState
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +35,7 @@ class SupabasePortfolioRepository(PortfolioRepository):
     """Supabase(PostgreSQL)에 현금/보유종목/거래내역을 영구 저장하는 저장소."""
 
     def __init__(
-        self, client: Optional[SupabaseClient] = None, user_id: int = DEFAULT_USER_ID
+        self, client: SupabaseClient | None = None, user_id: int = DEFAULT_USER_ID
     ) -> None:
         """SupabasePortfolioRepository를 초기화한다.
 
@@ -57,19 +55,28 @@ class SupabasePortfolioRepository(PortfolioRepository):
         """Supabase 연결 상태를 확인한다 (repository_factory의 폴백 판단에 사용)."""
         return self.client.health_check()
 
-    def load_into(self, session_state: dict) -> None:
+    def load_into(self, session_state: PortfolioState) -> None:
         """Supabase에서 카테고리별 현금/보유종목/최근 거래내역을 읽어 온다.
 
         지갑이 아직 없는 카테고리는 초기 자금으로 새로 만든다 (최초 1회).
+
+        Raises:
+            SupabaseError: 지갑·보유 종목을 읽지 못했거나 새 지갑을 만들지 못한 경우.
+                "못 읽음"을 "비어 있음"으로 취급하면 초기 자금 100만원으로 매매가 진행돼
+                실제 잔액을 덮어쓰게 되므로, 추측하지 않고 중단한다.
         """
         if "portfolio" in session_state:
             return
 
         portfolio: dict = {}
         for category in CATEGORIES:
-            wallet = self.client.get_wallet(self.user_id, category)
+            wallet = self.client.get_wallet(self.user_id, category, strict=True)
             if wallet is None:
-                self.client.init_wallet(self.user_id, category, INITIAL_BALANCE)
+                if not self.client.init_wallet(self.user_id, category, INITIAL_BALANCE):
+                    raise SupabaseError(
+                        f"{category} 지갑을 읽거나 만들 수 없습니다. RLS를 켰다면 "
+                        "SUPABASE_SERVICE_ROLE_KEY가 등록돼 있는지 확인하세요."
+                    )
                 cash = INITIAL_BALANCE
             else:
                 cash = float(wallet["cash"])
@@ -80,7 +87,7 @@ class SupabasePortfolioRepository(PortfolioRepository):
                     "qty": float(row["qty"]),
                     "avg_price": float(row["avg_price"]),
                 }
-                for row in self.client.get_holdings(self.user_id, category)
+                for row in self.client.get_holdings(self.user_id, category, strict=True)
             }
 
             history = [
@@ -110,9 +117,9 @@ class SupabasePortfolioRepository(PortfolioRepository):
         amount: float,
         book: dict,
         source: str = "MANUAL",
-        ai_signal: Optional[str] = None,
-        ai_confidence: Optional[float] = None,
-        ai_reason: Optional[str] = None,
+        ai_signal: str | None = None,
+        ai_confidence: float | None = None,
+        ai_reason: str | None = None,
     ) -> None:
         """현금 잔액 / 보유종목 / 거래내역을 Supabase에 반영한다.
 

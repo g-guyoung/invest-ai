@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Streamlit Multi-Market Investment Dashboard.
 
@@ -11,9 +10,10 @@ Run: streamlit run src/ui/streamlit_app.py
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
-from datetime import datetime, timedelta
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -26,16 +26,20 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 # 환경변수/Secrets를 가장 먼저 로드한다 (이후 모든 모듈이 os.getenv로 값을 읽는다).
-from src.common.env_loader import load_environment, check_required_keys
+from src.common.env_loader import check_required_keys, load_environment
 
 load_environment()
 
-from src.fetcher.fetcher_registry import FetcherRegistry
-from src.engine.claude_analyzer import ClaudeAnalyzer
+from src.engine.ensemble_analyzer import create_analyzer
 from src.engine.market_profiles import get_profile
-from src.ui.symbol_catalog import CATEGORIES, CATEGORY_PLACEHOLDER, parse_symbol_list
-from src.ui.price_chart import build_price_chart
+from src.fetcher.fetcher_registry import FetcherRegistry
 from src.portfolio import session_portfolio as sp
+from src.portfolio.valuation import yahoo_last_close
+from src.ui.auth import require_login
+from src.ui.monitoring_tab import render_monitoring_tab
+from src.ui.portfolio_view import holding_key, render_equity_section, render_trade_log
+from src.ui.price_chart import build_price_chart
+from src.ui.symbol_catalog import CATEGORIES, CATEGORY_PLACEHOLDER, parse_symbol_list
 
 # ============================================================================
 # Streamlit Configuration
@@ -57,7 +61,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-sp.init_portfolio(st.session_state)
+require_login()
+
+try:
+    sp.init_portfolio(st.session_state)
+except Exception as exc:
+    logger.error(f"포트폴리오 로드 실패: {exc}")
+    st.error(f"포트폴리오를 불러오지 못했습니다. 잔액이 잘못 덮어써지지 않도록 화면을 멈췄습니다.\n\n{exc}")
+    st.stop()
 
 # ============================================================================
 # 캐시된 데이터 조회 (Yahoo Finance 통일 - 클라우드 API 차단 회피)
@@ -87,6 +98,12 @@ def fetch_symbol_data(
         return None
 
 
+@st.cache_data(ttl=1800, show_spinner=False)
+def fetch_last_price(category: str, symbol: str) -> float | None:
+    """보유 종목의 최근 종가를 조회한다 (30분 캐시, 실패 시 None)."""
+    return yahoo_last_close(category, symbol)
+
+
 # ============================================================================
 # Sidebar: 시장 선택 + 자유 텍스트 검색
 # ============================================================================
@@ -110,8 +127,8 @@ st.sidebar.divider()
 enable_ai = st.sidebar.checkbox("🤖 AI 분석 활성화", value=True)
 
 # API 키 상태 표시
-key_status = check_required_keys("ANTHROPIC_API_KEY")
-if not key_status["ANTHROPIC_API_KEY"]:
+ai_providers = os.getenv("AI_PROVIDERS", "claude")
+if "claude" in ai_providers and not check_required_keys("ANTHROPIC_API_KEY")["ANTHROPIC_API_KEY"]:
     st.sidebar.warning("⚠️ ANTHROPIC_API_KEY가 설정되지 않았습니다. AI 분석이 동작하지 않습니다.")
 
 # ============================================================================
@@ -120,13 +137,12 @@ if not key_status["ANTHROPIC_API_KEY"]:
 
 st.title("📈 투자 AI - 멀티마켓 대시보드")
 
+data_dict: dict[str, Any] = {}
 if not symbol_infos:
     st.info(f"👈 사이드바에서 **{market_category}** 종목을 검색해 입력해주세요. (예: {CATEGORY_PLACEHOLDER[market_category]})")
-    data_dict = {}
 else:
     st.markdown(f"**시장:** {market_category} | **검색 종목:** {', '.join(i['symbol'] for i in symbol_infos)}")
 
-    data_dict = {}
     for info in symbol_infos:
         df = fetch_symbol_data(info["yahoo_symbol"], "1d", fetch_limit, None, None)
         if df is not None and not df.empty:
@@ -134,7 +150,7 @@ else:
         else:
             st.warning(f"⚠️ {info['symbol']}: 데이터를 가져올 수 없습니다. 심볼을 다시 확인해주세요.")
 
-tab1, tab2, tab3 = st.tabs(["📊 차트", "🤖 AI 분석", "💰 포트폴리오"])
+tab1, tab2, tab3, tab4 = st.tabs(["📊 차트", "🤖 AI 분석", "💰 포트폴리오", "🩺 모니터링"])
 
 # ============================================================================
 # Tab 1: 통합 차트
@@ -167,7 +183,7 @@ with tab1:
 # ============================================================================
 
 with tab2:
-    st.subheader("🤖 AI 분석 (Claude)")
+    st.subheader(f"🤖 AI 분석 ({ai_providers})")
 
     if not enable_ai:
         st.info("AI 분석이 비활성화되어 있습니다. 사이드바에서 활성화해주세요.")
@@ -181,29 +197,29 @@ with tab2:
         )
         entry = data_dict[ai_symbol]
 
-        with st.spinner("🔄 Claude AI로 분석 중..."):
+        # 버튼을 눌렀을 때만 호출한다. Streamlit은 클릭 한 번마다 전체 스크립트를 다시 돌리므로
+        # 자동 호출이면 다른 탭을 만질 때마다 AI 비용이 나간다.
+        if st.button("🤖 분석 실행", key="run_ai", help="누를 때마다 AI API를 1회 호출합니다."):
+            st.session_state.pop("ai_result", None)
             try:
-                analyzer = ClaudeAnalyzer()
-                market_context = get_profile(market_category).prompt_context
-                result = analyzer.analyze(
-                    entry["df"][-50:], symbol=ai_symbol, market_context=market_context,
-                )
-
-                signal_value = result.signal.value if hasattr(result.signal, "value") else str(result.signal)
-
-                col1, col2, col3 = st.columns(3)
-                signal_color = (
-                    "🟢" if signal_value == "BUY"
-                    else "🔴" if signal_value == "SELL"
-                    else "🟡"
-                )
-                col1.metric("신호", f"{signal_color} {signal_value}")
-                col2.metric("신뢰도", f"{result.confidence:.1%}")
-                col3.metric("위험도", f"{result.risk_score:.2f}")
-                st.info(f"**분석 이유:**\n\n{result.reason}")
-
+                with st.spinner("🔄 분석 중..."):
+                    analyzer = create_analyzer()  # AI_PROVIDERS로 모델 선택
+                    st.session_state["ai_result"] = (ai_symbol, analyzer.analyze(
+                        entry["df"][-50:], symbol=ai_symbol,
+                        market_context=get_profile(market_category).prompt_context,
+                    ))
             except Exception as e:
-                st.error(f"❌ AI 분석 오류: {str(e)}")
+                st.error(f"❌ AI 분석 오류: {e!s}")
+
+        analyzed_symbol, result = st.session_state.get("ai_result", (None, None))
+        if result is not None and analyzed_symbol == ai_symbol:
+            signal_value = result.signal.value
+            col1, col2, col3 = st.columns(3)
+            signal_color = {"BUY": "🟢", "SELL": "🔴"}.get(signal_value, "🟡")
+            col1.metric("신호", f"{signal_color} {signal_value}")
+            col2.metric("신뢰도", f"{result.confidence:.1%}")
+            col3.metric("위험도", f"{result.risk_score:.2f}")
+            st.info(f"**분석 이유:**\n\n{result.reason}")
 
 # ============================================================================
 # Tab 3: 가상 포트폴리오 (페이퍼 트레이딩 MVP)
@@ -213,7 +229,7 @@ with tab3:
     st.subheader("💰 가상 포트폴리오 (페이퍼 트레이딩)")
     st.caption(
         "시장별로 가상자금 1,000,000을 배정해 매수/매도를 체험할 수 있습니다. "
-        "(자동 AI 매매 엔진은 다음 단계에서 연결됩니다.)"
+        "매일 자동매매가 같은 지갑으로 거래합니다."
     )
 
     current_prices = {
@@ -231,6 +247,9 @@ with tab3:
         )
         price = current_prices[trade_symbol]
         currency = sp.CURRENCY_SYMBOL[market_category]
+        market_holdings = st.session_state["portfolio"][market_category]["holdings"]
+        # 자동매매는 "005930", 화면 검색은 "005930.KS"로 표기한다 → 같은 보유분을 찾도록 통일.
+        wallet_symbol = holding_key(market_holdings, trade_symbol)
         st.write(f"현재가: **{currency}{price:,.2f}**")
 
         buy_col, sell_col = st.columns(2)
@@ -240,17 +259,17 @@ with tab3:
             )
             if st.button("🟢 매수 실행", use_container_width=True):
                 ok, msg = sp.buy(
-                    st.session_state, market_category, trade_symbol,
+                    st.session_state, market_category, wallet_symbol,
                     data_dict[trade_symbol]["name"], price, amount,
                 )
                 (st.success if ok else st.error)(msg)
 
         with sell_col:
-            holding = st.session_state["portfolio"][market_category]["holdings"].get(trade_symbol)
+            holding = market_holdings.get(wallet_symbol)
             max_qty = holding["qty"] if holding else 0.0
             st.write(f"보유 수량: {max_qty:.4f}")
             if st.button("🔴 전량 매도", use_container_width=True, disabled=max_qty <= 0):
-                ok, msg = sp.sell(st.session_state, market_category, trade_symbol, price)
+                ok, msg = sp.sell(st.session_state, market_category, wallet_symbol, price)
                 (st.success if ok else st.error)(msg)
 
         st.divider()
@@ -259,7 +278,12 @@ with tab3:
     st.markdown("#### 📊 시장별 요약")
     total_all = 0.0
     for category in sp.CATEGORIES:
-        prices_for_cat = current_prices if category == market_category else {}
+        quotes = {
+            symbol: fetch_last_price(category, symbol)
+            for symbol in st.session_state["portfolio"][category]["holdings"]
+        }
+        prices_for_cat = {symbol: quote for symbol, quote in quotes.items() if quote is not None}
+        unpriced = sorted(quotes.keys() - prices_for_cat.keys())
         summary = sp.get_summary(st.session_state, category, prices_for_cat)
         total_all += summary["total"]
         currency = sp.CURRENCY_SYMBOL[category]
@@ -270,6 +294,8 @@ with tab3:
             c2.metric("평가금액", f"{currency}{summary['holdings_value']:,.0f}")
             c3.metric("손익률", f"{summary['pnl_pct']:+.2f}%")
 
+            if unpriced:
+                st.caption(f"⚠️ 시세를 가져오지 못해 매수 단가로 계산한 종목: {', '.join(unpriced)}")
             if summary["holdings"]:
                 st.dataframe(pd.DataFrame(summary["holdings"]), use_container_width=True)
             else:
@@ -282,6 +308,18 @@ with tab3:
     st.divider()
     st.metric("💼 전체 통산 자산 (3개 시장 합계, 통화 단위 상이)", f"{total_all:,.0f}")
 
+    st.divider()
+    render_equity_section()
+    st.divider()
+    render_trade_log(st.session_state["portfolio"])
+
+# ============================================================================
+# Tab 4: 운영 모니터링 (자동매매 실행 상태·실패 원인·보안 상태)
+# ============================================================================
+
+with tab4:
+    render_monitoring_tab()
+
 # ============================================================================
 # Footer
 # ============================================================================
@@ -293,7 +331,8 @@ st.markdown(
     **투자 AI 대시보드** | 멀티마켓 투자 분석 플랫폼
     - **차트**: 자체 제작 캔들스틱 + 거래량 + RSI + MACD + 볼린저밴드
     - **데이터**: Yahoo Finance (한국/미국 주식, 암호화폐 통일)
-    - **AI 분석**: Claude API 기반 거래 신호
+    - **AI 분석**: 버튼을 누를 때만 AI를 호출해 거래 신호 생성
     - **포트폴리오**: 가상 페이퍼 트레이딩 (시장별 1,000,000 배정)
+    - **모니터링**: 자동매매 실행 상태·실패 원인·DB 보안 상태
     """
 )

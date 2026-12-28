@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Yahoo Finance fetcher for US stocks, Korean stocks, indices, and crypto.
 
@@ -14,7 +13,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Any, ClassVar
 
 import pandas as pd
 
@@ -39,7 +38,7 @@ class YahooFetcher(BaseFetcher):
     - Crypto: BTC-USD, ETH-USD, XRP-USD
     """
 
-    INTERVAL_MAPPING = {
+    INTERVAL_MAPPING: ClassVar[dict[str, str]] = {
         "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m",
         "1h": "1h", "1d": "1d", "1w": "1wk", "1wk": "1wk",
         "1mo": "1mo", "1month": "1mo",
@@ -47,7 +46,7 @@ class YahooFetcher(BaseFetcher):
 
     # Korean stock symbol mapping (name -> code)
     # 주의: 네이버(035420)와 카카오(035720)는 코드가 다르다.
-    KOREAN_STOCKS = {
+    KOREAN_STOCKS: ClassVar[dict[str, str]] = {
         "Samsung": "005930.KS",
         "SAMSUNG": "005930.KS",
         "SK": "000660.KS",
@@ -62,7 +61,7 @@ class YahooFetcher(BaseFetcher):
 
     #: yfinance 모듈 (지연 임포트). 클래스 속성으로 두어 테스트에서
     #: @patch("...YahooFetcher.yf")로 목킹할 수 있게 한다.
-    yf = None
+    yf: Any = None
 
     def __init__(self) -> None:
         # 이미 로드됐거나 테스트에서 목이 주입된 경우 임포트를 건너뛴다.
@@ -100,8 +99,8 @@ class YahooFetcher(BaseFetcher):
         symbol: str,
         interval: str = "1d",
         limit: int = 500,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         Fetch OHLCV data from Yahoo Finance.

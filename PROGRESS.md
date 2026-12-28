@@ -1,7 +1,7 @@
 # 📊 INVEST AI — 진행 상황 (PROGRESS.md)
 
-**최종 업데이트:** 2026-11-03 (2개월 공백 후 전체 점검·정비)
-**현재 위치:** Phase 5 완료 → Phase 6(성과 검증 + AI 품질 개선) 진입 전
+**최종 업데이트:** 2026-12-28 (손절·익절, AI 일시 중지, 실전 판정 수정, 운영 보강)
+**현재 위치:** Phase 1~9 코드 완료, Phase 10 운영 도구 완료 → 9장의 사용자 액션 후 운영 검증 단계
 
 > 세부 이력은 `CLAUDE.md` 6장, 최초 계획은 `PROJECT_ROADMAP.md`, 아키텍처는 `docs/ARCHITECTURE.md` 참고.
 
@@ -12,11 +12,13 @@
 | 항목 | 상태 |
 |---|---|
 | 코드 | Phase 1~5 완료 (수집 → 지표 → Claude 분석 → 페이퍼 트레이딩 → 리스크 가드) |
-| 테스트 | **175 passed / 0 failed** (2026-11-03) |
+| 테스트 | **564 passed / 0 failed** (2026-12-28) |
+| 품질 | ruff 0건 · mypy 0건 (`pyproject.toml`), CI에서 매 PR 검사 |
 | 배포 | Streamlit Cloud (main push 시 자동 재배포) |
 | 저장소 | Supabase (Seoul) — 지갑/보유/거래내역 영구 저장 |
 | 스케줄러 | GitHub Actions 매일 09:30 KST — **10/28 정지 → 11/03 복구** |
-| CI | push/PR마다 pytest 자동 실행 (11/03 신설) |
+| CI | push/PR마다 ruff → mypy → pytest+커버리지 → Docker 빌드 |
+| 배포 | Streamlit Cloud + Docker 이미지(docker-compose) |
 
 ---
 
@@ -34,6 +36,17 @@
 | 5-4 | 1개월 강제 소진 페이싱 캠페인 + 실행 로깅 | ✅ (캠페인 종료) |
 | 5-5 | 실행 계층(Broker 추상화) + RiskGuard 3중 방어 + GO/NO-GO 리포트 | ✅ |
 | **5-Fix** | **2026-11-03 운영 장애 복구** (아래 4장) | ✅ |
+| 5-6 | 업비트 BTC 현물 실전 봇 (돌파 전략, dry-run 기본, 이중 잠금) | ✅ |
+| **5-7** | **주식 매매 준비: 한국투자증권 KIS 브로커(한국+미국) + 주식 봇 + 장 시간 + 전 종목 스크리너** — `docs/STOCK_TRADING_RUNBOOK.md` | ✅ (2026-11-27, 사용자 모의투자 앱키 필요) |
+| 6-1 | 업비트 시세 + 규칙 전략 3종 + 백테스트/walk-forward | ✅ |
+| **6-2** | **RiskGuard 낙폭 평가금액(Mark-to-Market) 기준** — 손실 후 영구 차단 해소 | ✅ (2026-12-14) |
+| **6-3** | **백테스트 지표 보강**: Calmar·Profit Factor·Expectancy + Monte Carlo | ✅ (2026-12-14) |
+| **7** | **멀티 AI**: 공통 프롬프트(신뢰도 루브릭) + Claude/GPT/Gemini/로컬 LLM + 앙상블 투표 | ✅ (2026-12-14, 키 있으면 `AI_PROVIDERS`로 켬) |
+| **8** | **모니터링**: Slack·Discord·Telegram 알림 + 하트비트 헬스체크 + **대시보드 🩺 모니터링 탭**(실패 원인 자동 분류) | ✅ (2026-12-15) |
+| **9** | **Docker** 이미지 + compose + CI 빌드 검사 | ✅ (2026-12-14) |
+| **10-1** | **Supabase RLS** 기본 거부 + service_role 키 (`scripts/enable_rls.sql`, ADR 0003) | ✅ 코드 (2026-12-15, 사용자가 키 등록 → SQL 실행) |
+| **10-2** | **운영 보강**: 손절·익절, 자산 기록, Watchdog, 백업, 비밀번호, 실전 판정 수정 | ✅ (2026-12-28) |
+| 10 | Production 운영 (실전 소액 검증) | ⏳ 사용자 결정·계좌 필요 |
 
 ---
 
@@ -70,7 +83,13 @@
 
 ---
 
-## 5. 지금 사용자가 해야 할 일 (Claude가 대신 못 하는 것)
+## 5. (이력) 2026-12-14 당시 사용자 할 일 — 최신 목록은 9장
+
+0. **Anthropic API 크레딧 충전** — 2026-11-25부터 잔액 부족으로 매일 분석이 전부 실패 중
+   (이제는 실패 시 Actions가 빨간불 + 알림이 오도록 바뀜). console.anthropic.com → Billing.
+0-1. (선택) 알림 받기 — 저장소 Settings → Secrets에 `NOTIFY_WEBHOOK_URL`(Slack/Discord) 또는
+   `TELEGRAM_BOT_TOKEN`+`TELEGRAM_CHAT_ID` 등록.
+0-2. (선택) 멀티 AI — `OPENAI_API_KEY`/`GEMINI_API_KEY` Secrets + 저장소 Variables `AI_PROVIDERS=claude,gemini`.
 
 1. **Supabase 데이터 복구** — `scripts/repair_2026-09-04_sofi_nan.sql`을 SQL Editor에서 순서대로 실행
    (SOFI 2026-09-04 종가 1개만 입력하면 됨). 안 하면 미국 주식 매수 차단이 계속된다.
@@ -80,7 +99,7 @@
 
 ---
 
-## 6. 다음 단계 제안 (Phase 6)
+## 6. (이력) 2026-11-03 당시 다음 단계 제안 — ★★★·★★ 항목은 2026-12-14에 구현 완료
 
 | 우선순위 | 작업 | 이유 |
 |---|---|---|
@@ -90,3 +109,61 @@
 | ★★ | 캠페인 종료 후 운용 정책 결정 (계속 운용 / 리셋 후 2차 캠페인 / 중단) | 소진 100% 이후엔 매도 신호 외에 할 일이 없어 API 비용만 발생 |
 | ★ | 모니터링 대시보드 탭 (`docs/PHASE_6_DESIGN.md` Part 1) | 지금은 Actions 로그를 직접 열어야 상태를 알 수 있음 |
 | ★ | 실전 브로커(업비트/KIS) — GO 판정 이후 | 계좌·API 키 발급은 본인만 가능 |
+
+---
+
+## 7. 2026-12-14 미완성 항목 전수 정리
+
+| 미완성이던 것 | 조치 |
+|---|---|
+| 열려만 있던 PR #1(KIS 주식)·#2(무결성) | 이 작업 브랜치에 병합해 한 번에 반영 |
+| 린트·타입 검사 기준 없음 (ruff 346건, mypy 26건) | `pyproject.toml` 도입, 0건으로 정리, CI 강제 |
+| 낙폭이 원가 기준 → 손실 후 영구 차단 | `src/portfolio/valuation.py` 평가금액 기준 |
+| AI 신뢰도 0.55 쏠림 (71%) | 프롬프트 루브릭 + 근거 개수 요구, 리포트에 쏠림 경고 |
+| Phase 7 멀티 AI 없음 | GPT·Gemini·로컬 LLM 분석기 + 앙상블 |
+| 백테스트 지표 부족 | Calmar·PF·Expectancy·Monte Carlo |
+| Phase 8 알림·헬스체크 없음 | 웹훅·텔레그램 + 하트비트 |
+| Phase 9 컨테이너 없음 | Dockerfile·compose·CI 빌드 |
+| 테스트 없는 모듈 (Supabase 14%, 심볼 0%) | 22건 추가, 전체 76% → 83% |
+| README가 폐기된 파일 기준 | 전면 재작성 |
+
+남은 것(의도적으로 보류): 실전 주문 활성화(사용자 승인·계좌 필요),
+Prometheus/Grafana(단일 사용자 규모에선 하트비트+알림으로 충분).
+
+---
+
+## 8. 2026-12-15 Supabase RLS + 모니터링 탭
+
+| 미완성이던 것 | 조치 |
+|---|---|
+| 모든 테이블이 RLS 없이 공개 (anon 키만 있으면 읽기·쓰기 가능) | `scripts/enable_rls.sql` 기본 거부 + 서버는 `SUPABASE_SERVICE_ROLE_KEY` |
+| 상태를 보려면 Actions 로그를 직접 열어야 함 | 대시보드 🩺 모니터링 탭 — 마지막 실행·실패 원인·조치·7일 집계·보안 상태 |
+| 하트비트 파일이 Actions 러너 안에서 사라짐 | Supabase `system_heartbeats`에도 기록 |
+
+**사용자 액션 (순서 중요)**
+1. Supabase → Project Settings → API Keys에서 service_role(secret) 키 복사
+2. Streamlit Cloud Secrets와 GitHub 저장소 Secrets에 `SUPABASE_SERVICE_ROLE_KEY`로 등록
+3. 대시보드 모니터링 탭에서 "DB 키: service_role ✅" 확인
+4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (system_heartbeats 테이블도 함께 생성)
+
+AI 분석은 사용자 결정(2026-12-15)으로 크레딧 충전 전까지 멈춰둔다. 모니터링 탭에 "AI API 크레딧 소진"으로 표시된다.
+
+---
+
+## 9. 2026-12-28 운영 보강과 남은 일
+
+상세 변경은 `CHANGELOG.md` 0.8.0, 운영 방법은 `docs/OPERATIONS_RUNBOOK.md`.
+
+**사용자 액션 (순서 중요)**
+1. PR 머지
+2. Supabase service_role 키를 Streamlit Secrets와 GitHub Secrets에 `SUPABASE_SERVICE_ROLE_KEY`로 등록
+3. Streamlit Secrets에 `DASHBOARD_PASSWORD` 등록
+4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (자산 기록 테이블도 이때 생성)
+5. SOFI 복구 SQL(`scripts/repair_2026-09-04_sofi_nan.sql`)을 아직 안 했다면 실행
+6. Actions → Go-Live Report 실행으로 실제 성과 확인
+7. (원할 때) Anthropic 크레딧 충전 → AI 분석 자동 재개
+
+**의도적으로 보류**
+- 실전 주문 활성화: 판정 리포트 GO + 사용자 승인 + 브로커 키가 모두 필요
+- AWS Lambda 이관, Redis, Prometheus/Grafana: 하루 1회·단일 사용자 규모에서는 비용과 복잡도만 늘어남
+- 포트폴리오 최적화(Markowitz): 자산 기록이 최소 몇 달 쌓인 뒤에 의미가 있음

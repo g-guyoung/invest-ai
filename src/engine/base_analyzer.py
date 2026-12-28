@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 AI 분석 엔진의 공통 인터페이스와 결과 스키마.
 
@@ -18,7 +17,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from enum import Enum
-from typing import Optional
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -57,7 +55,7 @@ class BaseAnalyzer(ABC):
 
     @abstractmethod
     def analyze(
-        self, df: pd.DataFrame, symbol: str, market_context: Optional[str] = None
+        self, df: pd.DataFrame, symbol: str, market_context: str | None = None
     ) -> AnalysisResult:
         """지표가 포함된 OHLCV DataFrame을 분석하여 투자 신호를 반환한다.
 

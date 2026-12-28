@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 매매 전략 공통 인터페이스 (Strategy Pattern).
 

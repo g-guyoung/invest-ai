@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 리스크 가드 (Risk Guard) — 실전 투입 전 필수 안전장치.
 
@@ -25,12 +24,16 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+
+from src.common.env_loader import env_flag
 
 logger = logging.getLogger(__name__)
 
 #: Kill Switch 파일 경로 — 이 파일이 존재하면 모든 신규 매수를 차단한다.
 KILL_SWITCH_FILE = Path(__file__).resolve().parents[2] / "data" / "KILL_SWITCH"
+
+#: 환경변수 방식 Kill Switch (GitHub Actions 저장소 Variables용).
+KILL_SWITCH_ENV = "KILL_SWITCH"
 
 
 @dataclass(frozen=True)
@@ -75,8 +78,8 @@ class RiskGuard:
 
     def __init__(
         self,
-        limits: Optional[RiskLimits] = None,
-        kill_switch_file: Optional[Path] = None,
+        limits: RiskLimits | None = None,
+        kill_switch_file: Path | None = None,
     ) -> None:
         self.limits = limits or RiskLimits()
         self.kill_switch_file = kill_switch_file or KILL_SWITCH_FILE
@@ -86,8 +89,13 @@ class RiskGuard:
     # ------------------------------------------------------------------
 
     def is_kill_switch_on(self) -> bool:
-        """Kill Switch 파일 존재 여부."""
-        return self.kill_switch_file.exists()
+        """Kill Switch가 켜져 있는지 확인한다.
+
+        Returns:
+            파일(data/KILL_SWITCH)이 있거나 환경변수 KILL_SWITCH가 켜져 있으면 True.
+            GitHub Actions에는 파일을 만들 수 없어 저장소 Variables로도 멈출 수 있게 한다.
+        """
+        return self.kill_switch_file.exists() or env_flag(KILL_SWITCH_ENV)
 
     def check_daily_loss(
         self, initial_balance: float, day_start_total: float, current_total: float
@@ -110,7 +118,17 @@ class RiskGuard:
         return RiskVerdict(True)
 
     def check_drawdown(self, initial_balance: float, current_total: float) -> RiskVerdict:
-        """초기자금 대비 최대 낙폭 한도 검사."""
+        """초기자금 대비 최대 낙폭 한도 검사.
+
+        Args:
+            initial_balance: 카테고리 초기 자금.
+            current_total: 현재 총자산 — 반드시 **평가금액 기준**(현금 + 보유수량 × 현재가)을
+                넘긴다. 원가 기준을 넘기면 시세가 회복돼도 낙폭이 줄지 않아 영구 차단된다.
+                (src.portfolio.valuation.value_book 참고)
+
+        Returns:
+            RiskVerdict.
+        """
         if initial_balance <= 0:
             return RiskVerdict(False, "초기 자금이 0 이하 — 설정 오류")
         drawdown = (initial_balance - current_total) / initial_balance
@@ -161,7 +179,7 @@ class RiskGuard:
         available_cash: float,
         initial_balance: float,
         current_total: float,
-        day_start_total: Optional[float] = None,
+        day_start_total: float | None = None,
         orders_today: int = 0,
         allow_full_cash: bool = False,
     ) -> RiskVerdict:
@@ -185,7 +203,7 @@ class RiskGuard:
             return RiskVerdict(
                 False,
                 f"🛑 KILL SWITCH 활성화됨 ({self.kill_switch_file}) — 모든 매수 차단. "
-                "재개하려면 이 파일을 삭제하세요.",
+                f"재개하려면 이 파일을 삭제하고 환경변수 {KILL_SWITCH_ENV}를 끄세요.",
             )
 
         checks = [

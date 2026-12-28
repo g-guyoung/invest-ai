@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 업비트 시세(Quotation) 클라이언트 — 공개 API, 인증 불필요.
 
@@ -20,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional
 
 import pandas as pd
 import requests
@@ -54,7 +52,7 @@ class UpbitQuotationClient:
 
     def __init__(
         self,
-        session: Optional[requests.Session] = None,
+        session: requests.Session | None = None,
         *,
         timeout: float = 10.0,
         max_retries: int = 3,
@@ -96,7 +94,7 @@ class UpbitQuotationClient:
             raise ValueError("count는 1 이상이어야 합니다.")
 
         rows: list[dict] = []
-        to: Optional[str] = None
+        to: str | None = None
         while len(rows) < count:
             batch = self._fetch_page(market, interval, min(MAX_PER_REQUEST, count - len(rows)), to)
             if not batch:
@@ -114,7 +112,7 @@ class UpbitQuotationClient:
         return self._to_frame(rows)
 
     # ── 내부 구현 ────────────────────────────────────────────
-    def _fetch_page(self, market: str, interval: str, count: int, to: Optional[str]) -> list[dict]:
+    def _fetch_page(self, market: str, interval: str, count: int, to: str | None) -> list[dict]:
         """캔들 1페이지(최대 200개)를 받아온다."""
         params: dict[str, str | int] = {"market": market, "count": count}
         if to:

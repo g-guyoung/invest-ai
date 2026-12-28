@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """UpbitBroker 단위 테스트 (가짜 HTTP 세션 — 네트워크/실돈 없음)."""
 
 from __future__ import annotations

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 브로커 공통 인터페이스 (Interface First Design).
 
@@ -20,7 +19,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 
 class OrderSide(str, Enum):
@@ -58,9 +56,9 @@ class OrderRequest:
     price: float
     amount: float = 0.0
     source: str = "AUTO_AI"
-    ai_signal: Optional[str] = None
-    ai_confidence: Optional[float] = None
-    ai_reason: Optional[str] = None
+    ai_signal: str | None = None
+    ai_confidence: float | None = None
+    ai_reason: str | None = None
 
 
 @dataclass
@@ -72,7 +70,10 @@ class OrderResult:
         message: 결과/실패 사유 메시지.
         request: 원본 주문 요청.
         executed_at: 체결 시각.
-        is_live: 실전 주문이었는지 여부 (감사 추적 필수 필드).
+        is_live: 실전(실제 돈) 주문이었는지 여부 (감사 추적 필수 필드).
+        order_id: 브로커가 부여한 주문번호 (접수된 경우). 미체결 추적/취소에 사용.
+        filled_qty: 확인된 체결 수량 (모르면 0).
+        avg_fill_price: 확인된 평균 체결가 (모르면 0).
     """
 
     success: bool
@@ -80,6 +81,9 @@ class OrderResult:
     request: OrderRequest
     executed_at: datetime = field(default_factory=datetime.now)
     is_live: bool = False
+    order_id: str | None = None
+    filled_qty: float = 0.0
+    avg_fill_price: float = 0.0
 
 
 class BaseBroker(ABC):

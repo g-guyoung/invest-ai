@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 src/fetcher/binance_fetcher.py 에 대한 pytest 테스트.
 
@@ -12,7 +11,6 @@ import pytest
 import requests
 
 from src.fetcher.binance_fetcher import BinanceFetcher, BinanceFetcherError
-
 
 # 실제 Binance klines 응답 형식을 그대로 흉내낸 샘플 (2개 캔들)
 SAMPLE_KLINES = [

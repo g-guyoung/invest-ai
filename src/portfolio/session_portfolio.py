@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 가상 포트폴리오 (페이퍼 트레이딩).
 
@@ -23,20 +22,24 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
-from typing import Optional
 
-from src.portfolio.constants import CATEGORIES, CURRENCY_SYMBOL, INITIAL_BALANCE
+from src.portfolio.constants import CATEGORIES, CURRENCY_SYMBOL, INITIAL_BALANCE, PortfolioState
 from src.portfolio.repository_factory import get_repository
 
 # 하위 호환을 위해 기존 이름으로도 그대로 노출한다 (streamlit_app.py가
 # sp.CATEGORIES / sp.CURRENCY_SYMBOL / sp.INITIAL_BALANCE로 참조 중).
 __all__ = [
-    "INITIAL_BALANCE", "CURRENCY_SYMBOL", "CATEGORIES",
-    "init_portfolio", "buy", "sell", "get_summary",
+    "CATEGORIES",
+    "CURRENCY_SYMBOL",
+    "INITIAL_BALANCE",
+    "buy",
+    "get_summary",
+    "init_portfolio",
+    "sell",
 ]
 
 
-def init_portfolio(session_state: dict) -> None:
+def init_portfolio(session_state: PortfolioState) -> None:
     """
     session_state에 포트폴리오 구조가 없으면 초기화(또는 저장소에서 복원)한다.
 
@@ -72,16 +75,16 @@ def _is_valid_price(price: float) -> bool:
         return False
 
 def buy(
-    session_state: dict,
+    session_state: PortfolioState,
     category: str,
     symbol: str,
     name: str,
     price: float,
     amount: float,
     source: str = "MANUAL",
-    ai_signal: Optional[str] = None,
-    ai_confidence: Optional[float] = None,
-    ai_reason: Optional[str] = None,
+    ai_signal: str | None = None,
+    ai_confidence: float | None = None,
+    ai_reason: str | None = None,
 ) -> tuple[bool, str]:
     """
     가상 매수를 실행한다.
@@ -137,15 +140,15 @@ def buy(
 
 
 def sell(
-    session_state: dict,
+    session_state: PortfolioState,
     category: str,
     symbol: str,
     price: float,
-    qty: Optional[float] = None,
+    qty: float | None = None,
     source: str = "MANUAL",
-    ai_signal: Optional[str] = None,
-    ai_confidence: Optional[float] = None,
-    ai_reason: Optional[str] = None,
+    ai_signal: str | None = None,
+    ai_confidence: float | None = None,
+    ai_reason: str | None = None,
 ) -> tuple[bool, str]:
     """
     가상 매도를 실행한다.
@@ -200,7 +203,7 @@ def sell(
     return True, f"✅ {name} {sell_qty:.4f}주 매도 완료 ({proceeds:,.0f} 회수)"
 
 
-def get_summary(session_state: dict, category: str, current_prices: dict) -> dict:
+def get_summary(session_state: PortfolioState, category: str, current_prices: dict) -> dict:
     """
     포트폴리오 요약 정보를 계산한다.
 

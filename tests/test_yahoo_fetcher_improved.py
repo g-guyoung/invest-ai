@@ -1,14 +1,14 @@
-# -*- coding: utf-8 -*-
 """
 Tests for improved YahooFetcher with Korean stock support.
 """
 
-import pytest
-import pandas as pd
 from unittest.mock import Mock, patch
 
-from src.fetcher.yahoo_fetcher import YahooFetcher
+import pandas as pd
+import pytest
+
 from src.fetcher.base_fetcher import FetcherError
+from src.fetcher.yahoo_fetcher import YahooFetcher
 
 
 class TestYahooFetcherKoreanSymbols:

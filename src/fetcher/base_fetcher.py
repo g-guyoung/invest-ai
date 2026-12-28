@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Base fetcher interface for all data sources.
 """
@@ -6,7 +5,6 @@ Base fetcher interface for all data sources.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional
 
 import pandas as pd
 
@@ -24,8 +22,8 @@ class BaseFetcher(ABC):
         symbol: str,
         interval: str = "1d",
         limit: int = 500,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """Fetch OHLCV data and return as DataFrame.
 

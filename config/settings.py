@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 전역 설정값 모듈.
 
@@ -6,7 +5,6 @@
     기본 인터벌 등)을 한 곳에서 관리하여 하드코딩을 방지한다.
 """
 
-import os
 from pathlib import Path
 
 # 프로젝트 루트 기준 경로

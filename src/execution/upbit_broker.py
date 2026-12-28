@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 업비트(Upbit) 현물 실전 브로커.
 
@@ -30,8 +29,9 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from decimal import ROUND_DOWN, Decimal
-from typing import Any, Callable, Optional
+from typing import Any
 from urllib.parse import urlencode
 
 from src.execution.base_broker import (
@@ -55,7 +55,7 @@ def _b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def build_jwt(access_key: str, secret_key: str, query_string: Optional[str] = None) -> str:
+def build_jwt(access_key: str, secret_key: str, query_string: str | None = None) -> str:
     """업비트 인증용 JWT(HS256)를 생성한다.
 
     Args:
@@ -143,7 +143,7 @@ class UpbitBroker(BaseBroker):
         self,
         method: str,
         path: str,
-        params: Optional[dict[str, str]] = None,
+        params: dict[str, str] | None = None,
         auth: bool = True,
     ) -> Any:
         """업비트 REST 호출. 실패 시 BrokerError (키/서명은 메시지에 포함하지 않는다)."""
@@ -160,7 +160,7 @@ class UpbitBroker(BaseBroker):
             kwargs["json"] = params
         try:
             resp = self._session.request(method, BASE_URL + path, **kwargs)
-        except Exception as exc:  # noqa: BLE001 - 네트워크 계층 오류를 BrokerError로 통일
+        except Exception as exc:
             raise BrokerError(f"업비트 통신 실패({path}): {type(exc).__name__}") from exc
 
         status = getattr(resp, "status_code", 0)
@@ -225,7 +225,7 @@ class UpbitBroker(BaseBroker):
         logger.warning(f"[UpbitBroker] 주문 거부: {message}")
         return OrderResult(success=False, message=message, request=request, is_live=True)
 
-    def _build_body(self, request: OrderRequest, market: str) -> tuple[Optional[dict[str, str]], str]:
+    def _build_body(self, request: OrderRequest, market: str) -> tuple[dict[str, str] | None, str]:
         """주문 본문을 만든다. (본문, 실패사유) — 본문이 None이면 거부."""
         if request.side == OrderSide.BUY:
             if request.amount < MIN_ORDER_KRW:

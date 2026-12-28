@@ -6,7 +6,7 @@ __all__ = [
     "AnalysisResult",
     "AnalyzerError",
     "BaseAnalyzer",
-    "Signal",
     "ClaudeAnalyzer",
+    "Signal",
     "add_indicators",
 ]

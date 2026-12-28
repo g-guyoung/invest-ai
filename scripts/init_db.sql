@@ -199,6 +199,31 @@ CREATE TABLE IF NOT EXISTS wallet_trades (
 CREATE INDEX IF NOT EXISTS idx_wallet_trades_user_cat_time ON wallet_trades(user_id, category, executed_at DESC);
 
 -- ============================================================================
+-- 모니터링 하트비트 (Phase 8, 2026-12-15) — 대시보드 "🩺 모니터링" 탭이 읽는다.
+-- 자동매매가 실행될 때마다 컴포넌트당 1행을 덮어쓴다.
+-- 보안: 신규 프로젝트도 반드시 scripts/enable_rls.sql을 이어서 실행할 것.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS system_heartbeats (
+    component VARCHAR(50) PRIMARY KEY,
+    status VARCHAR(10) NOT NULL CHECK (status IN ('ok', 'degraded', 'failed')),
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 일별 자산 기록 — 자산 곡선, 일일 손실 한도, 최대 낙폭 계산에 쓴다 (2026-12-28).
+CREATE TABLE IF NOT EXISTS equity_snapshots (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    category VARCHAR(20) NOT NULL,
+    snapshot_date DATE NOT NULL,
+    cash DECIMAL(20, 2) NOT NULL,
+    holdings_value DECIMAL(20, 2) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, category, snapshot_date)
+);
+
+-- ============================================================================
 -- 샘플 데이터 삽입
 -- ============================================================================
 
@@ -206,7 +231,7 @@ CREATE INDEX IF NOT EXISTS idx_wallet_trades_user_cat_time ON wallet_trades(user
 INSERT INTO users (email, username, initial_balance, current_balance)
 VALUES
     ('user@example.com', 'investor1', 100000, 100000),
-    ('jaicobib@gmail.com', 'gyuyoung', 500000, 500000)
+    ('user2@example.com', 'investor2', 500000, 500000)
 ON CONFLICT DO NOTHING;
 
 -- 2. 샘플 종목

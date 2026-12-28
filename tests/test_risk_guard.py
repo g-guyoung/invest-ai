@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RiskGuard 테스트 (정상/차단/엣지 케이스)."""
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ class TestKillSwitch:
 
     def test_blocks_all_buys_when_on(self, tmp_path):
         ks = tmp_path / "KILL_SWITCH"
-        ks.write_text("stop")
+        ks.write_text("stop", encoding="utf-8")
         guard = RiskGuard(kill_switch_file=ks)
         verdict = guard.check_buy(
             amount=10_000, available_cash=100_000,

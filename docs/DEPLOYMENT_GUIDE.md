@@ -131,6 +131,21 @@ INITIAL_BALANCE_CRYPTO = 1000000
 
 ---
 
+## 🛡️ **Step 4.5: Supabase 보안(RLS) 적용** (2026-12-15)
+
+순서를 꼭 지킨다 — 키를 먼저 등록하고, SQL은 나중에.
+
+1. Supabase → Project Settings → API Keys → **service_role(secret)** 키 복사
+2. Streamlit Cloud Settings → Secrets에 추가: `SUPABASE_SERVICE_ROLE_KEY = "..."`
+3. GitHub 저장소 Settings → Secrets and variables → Actions → New secret: `SUPABASE_SERVICE_ROLE_KEY`
+4. 대시보드 **🩺 모니터링** 탭 → "DB 키: service_role ✅" 확인
+5. Supabase SQL Editor에서 `scripts/enable_rls.sql` 전체 실행 → 마지막 결과표의 `rowsecurity`가 모두 `true`인지 확인
+
+service_role 키는 RLS를 우회하는 관리자 키다. **서버 Secrets에만** 두고 코드·깃·브라우저에 절대 넣지 않는다.
+문제가 생기면 스크립트 맨 아래 롤백 블록을 실행한다 (데이터는 지워지지 않는다).
+
+---
+
 ## 📱 **Step 5: 핸드폰에서 접근**
 
 ### 5.1 URL 접근

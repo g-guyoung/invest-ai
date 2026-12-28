@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 환경변수 로더 (.env + Streamlit Cloud secrets 브릿지).
 
@@ -57,7 +56,7 @@ def load_environment() -> None:
 
         if hasattr(st, "secrets"):
             bridged_count = 0
-            for key in st.secrets.keys():
+            for key in st.secrets:
                 if key not in os.environ:
                     os.environ[key] = str(st.secrets[key])
                     bridged_count += 1
@@ -81,3 +80,17 @@ def check_required_keys(*keys: str) -> dict:
         {key: bool} 형태의 딕셔너리 (설정 여부).
     """
     return {key: bool(os.getenv(key)) for key in keys}
+
+
+def env_flag(name: str, default: bool = False) -> bool:
+    """환경변수를 참/거짓으로 읽는다.
+
+    Args:
+        name: 환경변수 이름.
+        default: 비어 있거나 없을 때의 값 (GitHub는 없는 Variable을 빈 문자열로 넘긴다).
+
+    Returns:
+        값이 1/true/yes/on(대소문자 무시)이면 True, 다른 값이면 False.
+    """
+    raw = os.getenv(name, "").strip().lower()
+    return default if not raw else raw in {"1", "true", "yes", "on"}
