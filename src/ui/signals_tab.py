@@ -2,7 +2,8 @@
 "🔮 AI 신호" 탭 — 분류 모델의 오늘 신호와 검증 성적표.
 
 데이터 출처 (분류 모델 쪽이 기록하고 이 화면은 읽기만 한다):
-    - 오늘의 신호: Supabase system_heartbeats의 component="ml_signals"
+    - 오늘의 신호: Supabase system_heartbeats의 component="ml_signals".
+      기록이 없거나 오래됐으면 저장된 모델로 화면에서 직접 계산한다 (비용 없음)
     - 성적표: 저장소의 models/metrics.json
 
 원칙:
@@ -24,6 +25,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.engine.base_analyzer import AnalyzerError
 from src.portfolio.constants import CATEGORIES
 from src.portfolio.repository_factory import get_repository
 from src.portfolio.supabase_repository import SupabasePortfolioRepository
@@ -163,12 +165,46 @@ def _load_signals() -> dict[str, Any] | None:
     return repo.client.get_heartbeat(SIGNALS_COMPONENT)
 
 
+@st.cache_data(ttl=1800, show_spinner=False)
+def _compute_signals() -> dict[str, Any]:
+    """저장된 모델로 후보 종목 전체의 신호를 계산한다 (30분 캐시, 실패는 캐시하지 않음).
+
+    Raises:
+        AnalyzerError: 학습된 모델이 없거나 계산에 성공한 종목이 하나도 없는 경우.
+    """
+    # 지연 임포트: 저장된 기록이 있을 때는 모델 라이브러리를 불러오지 않는다.
+    from src.ml.snapshot import compute_live_snapshot
+    from src.trading.auto_trader import CANDIDATE_POOLS
+
+    details = compute_live_snapshot([item for pool in CANDIDATE_POOLS.values() for item in pool])
+    if not details["signals"]:
+        raise AnalyzerError("시세를 가져온 종목이 없습니다.")
+    return {"timestamp": datetime.now(UTC).isoformat(), "details": details}
+
+
+def current_signals() -> Mapping[str, Any] | None:
+    """보여줄 신호를 고른다.
+
+    Returns:
+        최신 저장 기록, 없거나 오래됐으면 직접 계산한 결과. 계산도 못 하면 저장 기록(없으면 None).
+    """
+    record = _load_signals()
+    if record and (record.get("details") or {}).get("signals") and not is_stale(record.get("timestamp")):
+        return record
+    try:
+        with st.spinner("최신 시세로 신호를 계산하는 중... (1분쯤 걸릴 수 있어요)"):
+            return _compute_signals()
+    except Exception as exc:
+        logger.warning(f"모델 신호를 계산하지 못함: {exc}")
+        return record
+
+
 def _render_signals(record: Mapping[str, Any] | None) -> None:
     """오늘의 신호 영역."""
     details = (record or {}).get("details") or {}
     frame = build_signal_frame(details.get("signals") or [])
     if record is None or frame.empty:
-        st.info("아직 저장된 모델 신호가 없습니다. 매일 자동매매가 돌면서 신호를 저장하면 여기에 나옵니다.")
+        st.info("아직 보여줄 모델 신호가 없습니다. 모델 학습이 끝나면 여기에 나옵니다.")
         return
     horizon = details.get("horizon_days")
     st.caption(" · ".join(filter(None, [
@@ -204,7 +240,7 @@ def _render_market_metrics(market: Mapping[str, Any]) -> None:
     accuracy, baseline = _number(holdout.get("accuracy")), _number(holdout.get("baseline_accuracy"))
     balanced = _number(holdout.get("balanced_accuracy"))
     buy = holdout.get("buy") or {}
-    hit, buy_return = _number(buy.get("hit_rate")), _number(buy.get("mean_return"))
+    hit, buy_return = _number(buy.get("hit_rate")), _number(buy.get("mean_return_net"))  # 거래 비용을 뺀 값
     average = _number(holdout.get("all_mean_return"))
     cards: list[tuple[str, str, str]] = []
     if accuracy is not None:
@@ -215,8 +251,8 @@ def _render_market_metrics(market: Mapping[str, Any]) -> None:
     if hit is not None:
         cards.append(("매수 신호 적중률", f"{hit:.1%}", f"매수 신호 {int(buy.get('n') or 0):,}건"))
     if buy_return is not None:
-        cards.append(("매수 신호 뒤 평균 수익", f"{buy_return:+.2%}",
-                      "" if average is None else f"전체 평균 {average:+.2%}"))
+        cards.append(("매수 신호 뒤 수익 (비용 제외)", f"{buy_return:+.2%}",
+                      "" if average is None else f"아무 때나 샀다면 {average:+.2%}"))
     if cards:
         for column, (label, value, note) in zip(st.columns(len(cards)), cards, strict=True):
             column.metric(label, value)
@@ -247,7 +283,7 @@ def _render_market_metrics(market: Mapping[str, Any]) -> None:
 def render_signals_tab() -> None:
     """AI 신호 탭 전체를 그린다."""
     st.markdown("#### 🔮 오늘의 모델 신호")
-    _render_signals(_load_signals())
+    _render_signals(current_signals())
     st.divider()
     st.markdown("#### 📋 모델 성적표")
     metrics = load_metrics()
