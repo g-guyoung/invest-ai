@@ -4,6 +4,7 @@ name: AI Auto Trading (Paper Trading)
 # GitHub Actions cron으로 매일 자동매매 엔진(src/trading/auto_trader.py)을 실행한다.
 #
 # 필요한 저장소 Secrets: ANTHROPIC_API_KEY / SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY(권장, RLS 적용 후 필수) / SUPABASE_KEY
+# 기본 분석기는 저장소에 있는 분류 모델(models/, 비용 없음). 매주 train_model.yml이 다시 학습한다.
 # (선택) 멀티 AI: OPENAI_API_KEY / GEMINI_API_KEY + 저장소 Variables의 AI_PROVIDERS (예: claude,gemini)
 # (선택) 알림: NOTIFY_WEBHOOK_URL 또는 TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
 #
@@ -53,7 +54,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          AI_PROVIDERS: ${{ vars.AI_PROVIDERS || 'claude' }}
+          AI_PROVIDERS: ${{ vars.AI_PROVIDERS || 'ml' }}
           # 크레딧 소진을 실패가 아닌 "계획된 일시 중지"로 처리 (충전하면 자동 재개).
           # 다시 실패 알림을 받으려면 저장소 Variables에 AI_CREDIT_PAUSE=false
           AI_CREDIT_PAUSE: ${{ vars.AI_CREDIT_PAUSE || 'true' }}

@@ -13,6 +13,7 @@
 | 데이터 수집 | Yahoo(한국 .KS·미국·암호화폐 -USD), Binance, 업비트 시세, KIS 종목 마스터 | `src/fetcher/`, `src/exchange/` |
 | 지표 | RSI·MACD·볼린저·이동평균·ATR·스토캐스틱 등 15+ | `src/engine/indicators.py` |
 | AI 분석 | 공통 프롬프트(신뢰도 루브릭) + Claude / OpenAI 호환(GPT·Ollama) / Gemini, **앙상블 투표** | `src/engine/` |
+| **분류 모델** | 과거 시세로 학습해 5거래일 뒤를 BUY/SELL/HOLD로 분류, 매주 자동 재학습, 성적표 `models/metrics.json` | `src/ml/`, `src/engine/ml_analyzer.py` |
 | 자동매매(페이퍼) | 매일 09:30 KST GitHub Actions, 시장별 후보 풀, **손절·익절**, RiskGuard(낙폭·일일 손실) | `src/trading/auto_trader.py` |
 | 실전 준비 | 업비트 BTC 봇, KIS 주식 봇(전 종목 스크리너), Kill Switch, 이중 잠금 | `src/execution/`, `src/trading/live_*` |
 | 백테스트 | 벡터화 엔진, Walk-forward, Sharpe·Sortino·Calmar·PF·Expectancy, **Monte Carlo** | `src/backtest/` |
@@ -34,6 +35,7 @@ streamlit run src/ui/streamlit_app.py                # 대시보드
 python -m src.trading.auto_trader                    # 자동매매 1회 (페이퍼)
 python -m src.monitoring.heartbeat --check           # 마지막 실행 정상 여부
 python scripts/go_live_report.py                     # 실전 투입 GO/NO-GO 판정
+python scripts/train_model.py --dry-run              # 분류 모델 학습·성적 확인
 python scripts/backup_db.py                          # Supabase 데이터 로컬 백업
 python scripts/backtest_btc.py                       # BTC 전략 백테스트 + Monte Carlo
 ```
@@ -51,7 +53,7 @@ docker compose run --rm healthcheck                  # 26시간 내 정상 실�
 | 이름 | 용도 |
 |---|---|
 | `ANTHROPIC_API_KEY` (`CLAUDE_MODEL` 선택) | Claude 분석 |
-| `AI_PROVIDERS` | `claude`(기본) / `openai` / `gemini` / `local` / `rules`(AI 미사용) 쉼표 조합 — 2개 이상이면 앙상블 |
+| `AI_PROVIDERS` | `ml`(분류 모델, 자동매매 기본) / `claude`(코드 기본) / `openai` / `gemini` / `local` / `rules`(AI 미사용) 쉼표 조합 — 2개 이상이면 앙상블 |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LOCAL_LLM_BASE_URL` | 추가 AI (없으면 자동 제외) |
 | `SUPABASE_URL`, `SUPABASE_KEY` | 포트폴리오 영구 저장 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 서버 전용 DB 키 (RLS 적용 후 필수) |

@@ -301,3 +301,18 @@ equity_snapshots 기록 ─▶ 하트비트 ─▶ 알림
 
 Watchdog(별도 일정) ─▶ 위 흐름이 36시간 안에 성공했는지 확인
 ```
+
+## 2026-12-28 추가 구성요소 — 분류 모델
+
+```
+[매주] Yahoo 10년 일봉 ─▶ ml.dataset ─▶ ml.features (특징 25개 + 라벨)
+                                             │
+              ml.training: 시간순 검증 → 모델 선택 → 보정 → 최근 20% 성적 → 전체 재학습
+                                             │
+                                   models/ (모델 + metrics.json) ─▶ main 커밋
+                                             │
+[매일] 시세 100봉 ─▶ MLAnalyzer (같은 ml.features) ─▶ AutoTrader ─▶ 모의 체결
+                                             └─▶ system_heartbeats "ml_signals" ─▶ 대시보드
+```
+
+설계 결정: `docs/adr/0005-ml-signal-classifier.md`.

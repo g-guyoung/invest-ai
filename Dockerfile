@@ -25,6 +25,7 @@ RUN pip install -r requirements.txt
 COPY config ./config
 COPY src ./src
 COPY scripts ./scripts
+COPY models ./models
 COPY .streamlit ./.streamlit
 
 # root가 아닌 사용자로 실행 (최소 권한). data/는 볼륨으로 마운트한다.
