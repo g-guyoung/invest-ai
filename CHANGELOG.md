@@ -2,6 +2,20 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/). 날짜는 KST.
 
+## [0.9.0] — 2026-12-28
+
+### Added
+- 매매 신호 분류 모델 `src/ml/` + `MLAnalyzer`(`AI_PROVIDERS=ml`) — 과거 시세로 학습, 크레딧 불필요 (ADR 0005).
+- `train_model.yml` — 매주 재학습해 `models/`에 커밋, 모델 코드가 바뀐 PR에서는 성적만 출력.
+- 오늘의 신호를 `system_heartbeats`의 `ml_signals`에 기록 (대시보드용).
+- 종목당 보유 한도 — 같은 종목에 BUY가 반복돼도 시장 자산의 30%(암호화폐 20%)까지만 매수.
+
+### Changed
+- 자동매매 워크플로의 기본 분석기가 `claude`에서 `ml`로 바뀌었다. 비용이 없는 분석기는 후보 전체를 분석한다.
+
+### Fixed
+- 분석기를 만들지 못하면(키·모델 없음) 손절·익절까지 멈추던 문제.
+
 ## [0.8.0] — 2026-12-28
 
 ### Added
