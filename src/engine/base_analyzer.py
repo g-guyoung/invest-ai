@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from enum import Enum
+from typing import ClassVar
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -51,7 +52,15 @@ class AnalyzerError(Exception):
 
 
 class BaseAnalyzer(ABC):
-    """모든 AI 분석기가 구현해야 하는 공통 인터페이스."""
+    """모든 AI 분석기가 구현해야 하는 공통 인터페이스.
+
+    Attributes:
+        cost_free: 호출 비용이 없으면 True. 자동매매가 후보 종목 전체를 분석한다.
+        min_confidence: 이 분석기의 신뢰도 척도에 맞는 최소 기준. None이면 시장 기본값을 쓴다.
+    """
+
+    cost_free: ClassVar[bool] = False
+    min_confidence: ClassVar[float | None] = None
 
     @abstractmethod
     def analyze(

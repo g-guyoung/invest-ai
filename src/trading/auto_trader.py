@@ -78,7 +78,7 @@ import os
 import random
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -113,12 +113,17 @@ from src.trading.deployment_pacing import (
 from src.trading.exit_rules import evaluate_exit, get_exit_policy
 
 if TYPE_CHECKING:
+    import pandas as pd
+
     from src.database.supabase_client import SupabaseClient
     from src.execution.risk_guard import RiskGuard
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_USER_ID = 1
+
+#: 비용이 없는 분석기는 후보 풀 전체를 본다 (풀보다 큰 값이면 전체를 뜻함).
+FULL_POOL_SIZE = 10_000
 
 
 @dataclass(frozen=True)
@@ -351,7 +356,10 @@ class AutoTrader:
         """
         if self.config is not None:
             return self.config
-        return TradingConfig.from_profile(get_profile(item.category))
+        cfg = TradingConfig.from_profile(get_profile(item.category))
+        # 분류 모델의 확률(무작위 0.33)과 LLM의 자기 평가(보통 0.6 이상)는 척도가 다르다.
+        own_minimum = self.analyzer.min_confidence
+        return replace(cfg, min_confidence=own_minimum) if isinstance(own_minimum, float) else cfg
 
     def _decide_position_size(self, cash: float, confidence: float, cfg: TradingConfig) -> float:
         """신뢰도에 비례해 매수 금액을 계산한다 (Position Sizing).
@@ -464,6 +472,21 @@ class AutoTrader:
                 if is_forced:
                     amount = max(amount, min(catch_up_amount(status), book["cash"]))
 
+                valuation = value_book(
+                    book, item.category, self.price_lookup,
+                    overrides={item.display_symbol: price},
+                )
+                if not is_forced:
+                    # 같은 종목에 BUY가 매일 나와도 한 종목에 자금이 몰리지 않게 한다.
+                    held = book["holdings"].get(item.display_symbol)
+                    held_value = float(held["qty"]) * price if held else 0.0
+                    room = valuation.total * cfg.max_position_pct - held_value
+                    if held_value > 0 and room < cfg.min_trade_amount:
+                        decision.message = f"종목당 한도({cfg.max_position_pct:.0%}) 도달 - 추가 매수 생략"
+                        return decision
+                    if held_value > 0:
+                        amount = min(amount, room)
+
                 if amount <= 0:
                     decision.message = f"매수 가능한 현금이 없습니다.{pacing_note}"
                     return decision
@@ -476,10 +499,6 @@ class AutoTrader:
                 # 동일 코드가 실돈을 보호한다.
                 # 낙폭은 "평가금액" 기준으로 계산한다. 원가 기준이면 한 번 손실 난 카테고리가
                 # 시세가 회복돼도 영구 차단된다 (2026-09 SOFI 사고 이후 미국 주식 143건 차단).
-                valuation = value_book(
-                    book, item.category, self.price_lookup,
-                    overrides={item.display_symbol: price},
-                )
                 if valuation.cost_fallback_symbols:
                     logger.warning(
                         f"[{item.category}] 시세 조회 실패로 원가 평가: "
@@ -652,6 +671,26 @@ def all_analyses_failed(decisions: list[TradeDecision]) -> bool:
     return bool(attempted) and all(d.error for d in attempted)
 
 
+class UnavailableAnalyzer(BaseAnalyzer):
+    """분석기를 만들지 못했을 때의 대역 — 분석은 항상 실패하고 손절·익절만 동작한다."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+
+    def analyze(self, df: pd.DataFrame, symbol: str, market_context: str | None = None) -> AnalysisResult:
+        """항상 AnalyzerError를 던진다."""
+        raise AnalyzerError(self.reason)
+
+
+def _create_analyzer_or_placeholder() -> BaseAnalyzer:
+    """분석기를 만든다. 모델 파일이나 키가 없어도 보유 종목의 손절은 멈추지 않게 한다."""
+    try:
+        return create_analyzer()
+    except AnalyzerError as exc:
+        logger.error(f"분석기를 만들지 못했습니다 (손절·익절만 실행): {exc}")
+        return UnavailableAnalyzer(str(exc))
+
+
 def main() -> int:
     """CLI 진입점: 오늘의 감시 종목(시장별 후보 풀에서 무작위 추출)에 대해 자동매매를 1회 실행한다.
 
@@ -664,13 +703,14 @@ def main() -> int:
 
     from src.trading.auto_trader_logger import log_auto_trade_result
 
-    watchlist = build_daily_watchlist(sample_size=3)
+    # AI_PROVIDERS 환경변수로 모델 선택 (기본 claude, 예: "ml", "claude,gemini"면 앙상블 투표)
+    analyzer = _create_analyzer_or_placeholder()
+    watchlist = build_daily_watchlist(sample_size=FULL_POOL_SIZE if analyzer.cost_free else 3)
     logger.info(
         "오늘의 감시 종목: " + ", ".join(f"{i.category}:{i.display_symbol}" for i in watchlist)
     )
 
-    # AI_PROVIDERS 환경변수로 모델 선택 (기본 claude, 예: "claude,gemini"면 앙상블 투표)
-    trader = AutoTrader(analyzer=create_analyzer(), watchlist=watchlist, equity_store=_equity_store())
+    trader = AutoTrader(analyzer=analyzer, watchlist=watchlist, equity_store=_equity_store())
     try:
         decisions = trader.run_all()
     except Exception as exc:
@@ -692,6 +732,7 @@ def main() -> int:
     paused = trader.ai_pause_reason is not None and env_flag("AI_CREDIT_PAUSE")
     failed = all_analyses_failed(decisions) and not paused
     report_run(decisions, failed=failed, paused=paused)
+    publish_ml_signals(analyzer, watchlist)
 
     if paused:
         logger.warning("AI 크레딧 소진으로 분석을 일시 중지했습니다. 충전하면 다음 실행부터 자동 재개됩니다.")
@@ -781,6 +822,29 @@ def _equity_store() -> EquityStore | None:
 
     repository = get_repository()
     return repository.client if isinstance(repository, SupabasePortfolioRepository) else None
+
+
+def publish_ml_signals(
+    analyzer: BaseAnalyzer, watchlist: list[WatchlistItem], sink: HeartbeatSink | None = None
+) -> bool:
+    """분류 모델을 썼다면 오늘의 신호를 대시보드용으로 기록한다.
+
+    Parameters:
+        analyzer: 이번 실행에 쓴 분석기 (앙상블이면 그 안의 분류 모델을 찾는다).
+        watchlist: 감시 종목.
+        sink: 기록할 저장소 (생략 시 Supabase).
+
+    Returns:
+        기록 성공 여부. 분류 모델을 쓰지 않았거나 신호가 없으면 False.
+    """
+    from src.engine.ml_analyzer import MLAnalyzer
+    from src.ml.snapshot import build_snapshot, snapshot_heartbeat
+
+    members = analyzer.analyzers if isinstance(analyzer, EnsembleAnalyzer) else [analyzer]
+    model = next((a for a in members if isinstance(a, MLAnalyzer)), None)
+    if model is None or not model.predictions:
+        return False
+    return publish_heartbeat(snapshot_heartbeat(build_snapshot(model, watchlist)), sink or _heartbeat_sink())
 
 
 def report_run(
