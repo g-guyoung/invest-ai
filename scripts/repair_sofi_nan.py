@@ -31,6 +31,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 from src.common.env_loader import load_environment
 from src.database.supabase_client import SupabaseClient, SupabaseError
 from src.fetcher.fetcher_registry import FetcherRegistry
+from src.portfolio.constants import CATEGORIES
 
 CATEGORY = "🇺🇸 미국 주식"
 SYMBOL = "SOFI"
@@ -38,6 +39,11 @@ INCIDENT_DATE = date(2026, 9, 4)
 NOTE = "[NaN 가격 사후 복구]"
 #: 금액 컬럼이 소수 둘째 자리로 반올림되므로 거래 수만큼의 오차는 정상.
 CASH_TOLERANCE = 5.0
+#: 같은 버그의 두 번째 피해: 2026-08-29~31 사이 NaN 가격 "매수".
+#: 현금만 빠지고 수량(NaN)과 거래 행은 저장되지 않았다. 근거: 8/28 DKNG 매수 뒤 현금 285,213.14의
+#: 15.75%(신뢰도 0.62 매수 비중)가 정확히 44,921.07이고, 다음 매수(8/31 PLTR 37,846.00)는
+#: 이 금액이 빠진 현금 240,292.07의 15.75%다. 산 것이 없으므로 돌려준다.
+PHANTOM_BUY_AMOUNT = 44_921.07
 
 
 @dataclass(frozen=True)
@@ -101,7 +107,8 @@ def plan_repair(
         return None
 
     ledger_cash = initial_balance - sum(signed[t["trade_type"]] * _number(t["amount"]) for t in valid)
-    if not math.isfinite(cash) or abs(cash - ledger_cash) > CASH_TOLERANCE:
+    gap = ledger_cash - cash  # NaN이면 아래 비교가 모두 거짓이 되어 중단된다
+    if not (abs(gap) <= CASH_TOLERANCE or abs(gap - PHANTOM_BUY_AMOUNT) <= CASH_TOLERANCE):
         raise ValueError(f"현금({cash:,.2f})이 원장({ledger_cash:,.2f})과 맞지 않아 자동 복구하지 않습니다.")
 
     broken = [t for t in trades if not _is_valid(t)]
@@ -111,7 +118,7 @@ def plan_repair(
         raise ValueError("비정상 매도 수량이 사라진 수량과 다릅니다.")
 
     proceeds = round(missing * close, 2)
-    return RepairPlan(missing, broken[0]["id"] if broken else None, cash, round(cash + proceeds, 2), proceeds)
+    return RepairPlan(missing, broken[0]["id"] if broken else None, cash, round(ledger_cash + proceeds, 2), proceeds)
 
 
 def fetch_close(day: date) -> float:
@@ -148,6 +155,27 @@ def apply_repair(client: SupabaseClient, plan: RepairPlan, close: float) -> None
         raise SupabaseError(f"현금 갱신 실패 — wallets.cash를 {plan.cash_after}로 직접 맞춰야 합니다.")
 
 
+def audit(client: SupabaseClient, trades: Sequence[Mapping[str, Any]]) -> None:
+    """모든 시장의 현금·보유 수량을 거래 원장과 비교해 출력한다 (읽기 전용).
+
+    Raises:
+        SupabaseError: 지갑이나 보유 종목을 읽지 못한 경우.
+    """
+    for category in CATEGORIES:
+        wallet = client.get_wallet(1, category, strict=True)
+        if wallet is None:
+            raise SupabaseError(f"{category} 지갑을 읽을 수 없습니다.")
+        cash, quantities = _number(wallet["initial_balance"]), {}
+        for t in (t for t in trades if t["category"] == category and _is_valid(t)):
+            sign = 1 if t["trade_type"] == "BUY" else -1
+            cash -= sign * _number(t["amount"])
+            quantities[t["symbol"]] = quantities.get(t["symbol"], 0.0) + sign * _number(t["qty"])
+        for h in client.get_holdings(1, category, strict=True):
+            quantities[h["symbol"]] = quantities.get(h["symbol"], 0.0) - _number(h["qty"])
+        lost = {symbol: round(qty, 6) for symbol, qty in quantities.items() if not abs(qty) < 1e-4}
+        print(f"감사 {category}: 현금 {_number(wallet['cash']):,.2f} / 원장 {cash:,.2f} / 수량 차이 {lost or '없음'}")
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI 진입점. 정상(복구 불필요 포함)이면 0, 복구할 수 없으면 1."""
     parser = argparse.ArgumentParser(description="SOFI NaN 매도 복구")
@@ -160,12 +188,9 @@ def main(argv: list[str] | None = None) -> int:
         if wallet is None:
             raise SupabaseError("미국 주식 지갑을 읽을 수 없습니다.")
         held = sum(_number(h["qty"]) for h in client.get_holdings(1, CATEGORY, strict=True) if h["symbol"] == SYMBOL)
-        trades = [t for t in client.export_table("wallet_trades", "id") if t["category"] == CATEGORY]
-        for t in trades:
-            print(f"거래 {t['id']}: {t['executed_at'][:19]} {t['trade_type']} {t['symbol']} {t['qty']} @ {t['price']} = {t['amount']}")
-        for h in client.get_holdings(1, CATEGORY, strict=True):
-            print(f"보유 {h['symbol']}: {h['qty']} @ {h['avg_price']}")
-        print(f"지갑 현금 {wallet['cash']} / 초기 {wallet['initial_balance']} / 갱신 {wallet['updated_at']}")
+        all_trades = client.export_table("wallet_trades", "id")
+        audit(client, all_trades)
+        trades = [t for t in all_trades if t["category"] == CATEGORY]
         close = fetch_close(INCIDENT_DATE)
         plan = plan_repair(trades, held, _number(wallet["cash"]), _number(wallet["initial_balance"]), close)
         if plan is None:

@@ -42,3 +42,9 @@ def test_already_repaired_or_still_held_does_nothing():
 def test_refuses_when_unsure(trades, cash, close):
     with pytest.raises(ValueError):
         plan_repair(trades, 0, cash, 10_000, close)
+
+
+def test_phantom_buy_is_refunded_too():
+    big = _t(1, "BUY", 1000, 20)
+    plan = plan_repair([big], 0, 80_000 - 44_921.07, 100_000, 25)
+    assert plan.cash_after == 105_000
