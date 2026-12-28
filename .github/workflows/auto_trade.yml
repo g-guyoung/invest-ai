@@ -24,6 +24,9 @@ permissions:
   contents: read
   actions: write  # keepalive(워크플로 재활성화)용
 
+# 지갑을 고치는 작업이 겹치지 않게 한다 (수동 실행과 예약 실행이 겹치면 잔액이 덮어써짐).
+concurrency: wallet-writer
+
 jobs:
   auto-trade:
     runs-on: ubuntu-latest
