@@ -1,0 +1,61 @@
+name: Train Signal Model
+
+# 매매 신호 분류 모델을 실제 시세(Yahoo Finance)로 학습한다. API 키가 필요 없다.
+#   - 매주 / 수동 실행: 학습 후 models/를 main에 커밋 → 다음 자동매매부터 새 모델 사용
+#   - PR: 모델 코드가 바뀌면 실제 데이터 성적만 보여 준다 (저장하지 않음)
+# 한 시장이라도 데이터 수집에 실패하면 커밋하지 않고 기존 모델을 유지한다.
+
+on:
+  schedule:
+    - cron: "0 22 * * 6"  # 일요일 07:00 KST (미국·한국 장이 모두 끝난 뒤)
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - "src/ml/**"
+      - "src/engine/indicators.py"
+      - "scripts/train_model.py"
+      - ".github/workflows/train_model.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: train-model-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write  # models/ 커밋용
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"  # auto_trade.yml과 같은 버전
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Train
+        env:
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+        run: |
+          set -o pipefail
+          python scripts/train_model.py $DRY_RUN | tee report.md
+          { echo '## 분류 모델 성적표 (학습에 쓰지 않은 기간)'; cat report.md; } >> "$GITHUB_STEP_SUMMARY"
+          rm report.md
+
+      - name: Commit model
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/signal_classifier.joblib models/metrics.json
+          git diff --cached --quiet && exit 0
+          git commit -m "[Model] 분류 모델 재학습 $(date -u +%F)"
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1

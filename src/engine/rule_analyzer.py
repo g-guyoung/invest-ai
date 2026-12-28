@@ -35,6 +35,7 @@ class RuleBasedAnalyzer(BaseAnalyzer):
     """기술적 지표 채점으로 신호를 내는 분석기."""
 
     provider_name: ClassVar[str] = "Rules"
+    cost_free: ClassVar[bool] = True
 
     def analyze(self, df: pd.DataFrame, symbol: str, market_context: str | None = None) -> AnalysisResult:
         """마지막 봉의 지표를 채점해 신호를 돌려준다.
