@@ -211,6 +211,18 @@ CREATE TABLE IF NOT EXISTS system_heartbeats (
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 일별 자산 기록 — 자산 곡선, 일일 손실 한도, 최대 낙폭 계산에 쓴다 (2026-12-28).
+CREATE TABLE IF NOT EXISTS equity_snapshots (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    category VARCHAR(20) NOT NULL,
+    snapshot_date DATE NOT NULL,
+    cash DECIMAL(20, 2) NOT NULL,
+    holdings_value DECIMAL(20, 2) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, category, snapshot_date)
+);
+
 -- ============================================================================
 -- 샘플 데이터 삽입
 -- ============================================================================
@@ -219,7 +231,7 @@ CREATE TABLE IF NOT EXISTS system_heartbeats (
 INSERT INTO users (email, username, initial_balance, current_balance)
 VALUES
     ('user@example.com', 'investor1', 100000, 100000),
-    ('jaicobib@gmail.com', 'gyuyoung', 500000, 500000)
+    ('user2@example.com', 'investor2', 500000, 500000)
 ON CONFLICT DO NOTHING;
 
 -- 2. 샘플 종목

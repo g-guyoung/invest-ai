@@ -524,16 +524,20 @@ class SupabaseClient:
     #       필요해 자유 검색과 맞지 않아 별도 테이블(wallet_*)로 분리했다.
     #       스키마: scripts/init_db.sql 참고.
 
-    def get_wallet(self, user_id: int, category: str) -> dict[str, Any] | None:
+    def get_wallet(self, user_id: int, category: str, *, strict: bool = False) -> dict[str, Any] | None:
         """
         시장 카테고리별 지갑(현금 잔액) 조회.
 
         Parameters:
             user_id: 사용자 ID
             category: 시장 카테고리 (예: "🇰🇷 한국 주식")
+            strict: True면 조회 실패를 "지갑 없음"으로 숨기지 않고 예외로 알린다
 
         Returns:
             지갑 정보 딕셔너리, 없으면 None
+
+        Raises:
+            SupabaseError: strict=True이고 조회에 실패한 경우
         """
         try:
             result = (
@@ -545,6 +549,8 @@ class SupabaseClient:
             return rows[0] if rows else None
         except Exception as e:
             logger.error(f"지갑 조회 실패({category}): {e}")
+            if strict:
+                raise SupabaseError(f"지갑 조회 실패({category}): {e}") from e
             return None
 
     def init_wallet(self, user_id: int, category: str, initial_balance: float) -> bool:
@@ -595,16 +601,20 @@ class SupabaseClient:
             logger.error(f"지갑 현금 갱신 실패({category}): {e}")
             return False
 
-    def get_holdings(self, user_id: int, category: str) -> list[dict[str, Any]]:
+    def get_holdings(self, user_id: int, category: str, *, strict: bool = False) -> list[dict[str, Any]]:
         """
         시장 카테고리별 보유 종목 전체 조회.
 
         Parameters:
             user_id: 사용자 ID
             category: 시장 카테고리
+            strict: True면 조회 실패를 "보유 없음"으로 숨기지 않고 예외로 알린다
 
         Returns:
             보유 종목 딕셔너리 리스트 (symbol, name, qty, avg_price)
+
+        Raises:
+            SupabaseError: strict=True이고 조회에 실패한 경우
         """
         try:
             result = (
@@ -614,6 +624,8 @@ class SupabaseClient:
             return _rows(result)
         except Exception as e:
             logger.error(f"보유종목 조회 실패({category}): {e}")
+            if strict:
+                raise SupabaseError(f"보유종목 조회 실패({category}): {e}") from e
             return []
 
     def upsert_holding(
@@ -833,6 +845,90 @@ class SupabaseClient:
         except Exception as e:
             logger.error(f"최근 거래 조회 실패: {e}")
             return []
+
+    # ========================================================================
+    # Equity Snapshots (일별 자산 기록 — 자산 곡선·일일 손실 한도·MDD)
+    # ========================================================================
+
+    def upsert_equity_snapshot(
+        self, user_id: int, category: str, snapshot_date: str, cash: float, holdings_value: float
+    ) -> bool:
+        """
+        하루치 평가금액을 저장한다 (같은 날 다시 실행하면 덮어씀).
+
+        Parameters:
+            user_id: 사용자 ID
+            category: 시장 카테고리
+            snapshot_date: 기록 날짜 (YYYY-MM-DD)
+            cash: 현금
+            holdings_value: 보유 종목 평가금액
+
+        Returns:
+            성공 여부 (테이블이 아직 없으면 False)
+        """
+        try:
+            self.client.table("equity_snapshots").upsert(
+                {
+                    "user_id": user_id, "category": category, "snapshot_date": snapshot_date,
+                    "cash": cash, "holdings_value": holdings_value,
+                },
+                on_conflict="user_id,category,snapshot_date",
+            ).execute()
+            return True
+        except Exception as e:
+            logger.error(f"자산 기록 저장 실패({category}): {e}")
+            return False
+
+    def get_equity_snapshots(self, user_id: int, since: str) -> list[dict[str, Any]]:
+        """
+        기준일 이후의 자산 기록을 조회한다.
+
+        Parameters:
+            user_id: 사용자 ID
+            since: 시작 날짜 (YYYY-MM-DD, 포함)
+
+        Returns:
+            날짜 오름차순 기록 리스트, 실패 시 빈 리스트
+        """
+        try:
+            # 최신순으로 받아 뒤집는다 — 응답 행 수 제한(기본 1000)에 걸려도 최근 기록이 남도록.
+            result = (
+                self.client.table("equity_snapshots").select("*")
+                .eq("user_id", user_id).gte("snapshot_date", since)
+                .order("snapshot_date", desc=True).limit(1000).execute()
+            )
+            return list(reversed(_rows(result)))
+        except Exception as e:
+            logger.error(f"자산 기록 조회 실패: {e}")
+            return []
+
+    def export_table(self, table: str, order_by: str, page_size: int = 1000) -> list[dict[str, Any]]:
+        """
+        테이블 전체를 페이지 단위로 읽는다 (백업용).
+
+        Parameters:
+            table: 테이블 이름
+            order_by: 페이지가 겹치거나 빠지지 않게 할 정렬 기준 (유일한 컬럼)
+            page_size: 한 번에 읽을 행 수
+
+        Returns:
+            모든 행
+
+        Raises:
+            SupabaseError: 조회 실패. 불완전한 백업을 성공으로 숨기지 않는다.
+        """
+        rows: list[dict[str, Any]] = []
+        while True:
+            try:
+                page = _rows(
+                    self.client.table(table).select("*").order(order_by)
+                    .range(len(rows), len(rows) + page_size - 1).execute()
+                )
+            except Exception as e:
+                raise SupabaseError(f"{table} 내보내기 실패: {e}") from e
+            if not page:
+                return rows
+            rows.extend(page)
 
     # ========================================================================
     # Health Check

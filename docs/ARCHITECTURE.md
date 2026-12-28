@@ -285,3 +285,19 @@ Dockerfile / docker-compose: dashboard · auto-trader(jobs) · healthcheck(jobs)
 ```
 
 설계 결정 기록: `docs/adr/0001-mark-to-market-drawdown.md`, `docs/adr/0002-multi-ai-ensemble.md`.
+
+## 2026-12-28 추가 구성요소 — 자동매매 1회 실행 흐름
+
+```
+지갑 로드 ──실패──▶ 매매 없이 중단 + 알림
+   │
+직전 자산 기록 로드 (일일 손실 기준)
+   │
+run_exits: 보유 종목 전체 ─ exit_rules ─▶ 손절/익절 매도
+   │
+run_once × 감시 종목: AI 분석 ─▶ RiskGuard ─▶ 매수/매도
+   │        └─ 크레딧 소진 ─▶ 남은 종목 건너뜀 (일시 중지)
+equity_snapshots 기록 ─▶ 하트비트 ─▶ 알림
+
+Watchdog(별도 일정) ─▶ 위 흐름이 36시간 안에 성공했는지 확인
+```

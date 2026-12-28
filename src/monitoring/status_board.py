@@ -53,6 +53,23 @@ _FAILURE_RULES: tuple[tuple[tuple[str, ...], str, str], ...] = (
 )
 
 
+#: 크레딧이 실제로 바닥났음을 뜻하는 문구만 (일시적인 호출 한도 429는 제외).
+_CREDIT_EXHAUSTED_MARKERS = ("credit balance is too low", "insufficient_quota")
+
+
+def is_credit_exhausted(error_text: str | None) -> bool:
+    """오류가 AI 크레딧 소진인지 판별한다 (충전 전에는 다시 호출해도 결과가 같음).
+
+    Examples:
+        >>> is_credit_exhausted("400 Your credit balance is too low to access")
+        True
+        >>> is_credit_exhausted("429 rate limit")
+        False
+    """
+    text = (error_text or "").lower()
+    return any(marker in text for marker in _CREDIT_EXHAUSTED_MARKERS)
+
+
 class HeartbeatSource(Protocol):
     """상태판이 필요로 하는 저장소 기능 (SupabaseClient가 구조적으로 만족)."""
 

@@ -260,7 +260,13 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
   - 사용자 결정: AI 분석은 크레딧 충전 전까지 멈춰둔다 (Gemini 전환 안 함).
   - pytest **511 passed**.
 
-### 다음 할 일 (2026-12-15 갱신)
+- **Phase 10 Part 2 (운영 보강): 완료** (2026-12-28)
+  - 손절·익절, AI 크레딧 소진 시 일시 중지, 일별 자산 기록, Watchdog, 백업, 대시보드 비밀번호.
+  - 실전 판정 리포트·캠페인 종료 후 강제매수·지갑 덮어쓰기 버그 수정. 상세는 `CHANGELOG.md` 0.8.0.
+  - 운영 방법은 `docs/OPERATIONS_RUNBOOK.md`, 남은 사용자 액션은 `PROGRESS.md` 9장.
+  - 저장소가 공개이므로 DB 백업·개인정보를 커밋하거나 Actions 결과물로 올리지 않는다.
+
+### (이력) 다음 할 일 (2026-12-15 갱신)
 
 0. (사용자) service_role 키를 Streamlit·GitHub Secrets에 등록 → 모니터링 탭 확인 → `scripts/enable_rls.sql` 실행
 

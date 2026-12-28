@@ -13,12 +13,12 @@
 | 데이터 수집 | Yahoo(한국 .KS·미국·암호화폐 -USD), Binance, 업비트 시세, KIS 종목 마스터 | `src/fetcher/`, `src/exchange/` |
 | 지표 | RSI·MACD·볼린저·이동평균·ATR·스토캐스틱 등 15+ | `src/engine/indicators.py` |
 | AI 분석 | 공통 프롬프트(신뢰도 루브릭) + Claude / OpenAI 호환(GPT·Ollama) / Gemini, **앙상블 투표** | `src/engine/` |
-| 자동매매(페이퍼) | 매일 09:30 KST GitHub Actions, 시장별 후보 풀, RiskGuard(평가금액 기준 낙폭) | `src/trading/auto_trader.py` |
+| 자동매매(페이퍼) | 매일 09:30 KST GitHub Actions, 시장별 후보 풀, **손절·익절**, RiskGuard(낙폭·일일 손실) | `src/trading/auto_trader.py` |
 | 실전 준비 | 업비트 BTC 봇, KIS 주식 봇(전 종목 스크리너), Kill Switch, 이중 잠금 | `src/execution/`, `src/trading/live_*` |
 | 백테스트 | 벡터화 엔진, Walk-forward, Sharpe·Sortino·Calmar·PF·Expectancy, **Monte Carlo** | `src/backtest/` |
-| 모니터링 | 대시보드 🩺 탭(실행 상태·실패 원인), Slack·Discord·Telegram 알림, 하트비트 헬스체크 | `src/ui/monitoring_tab.py`, `src/notification/`, `src/monitoring/` |
-| 보안 | Supabase RLS 기본 거부 + 서버 전용 service_role 키 | `scripts/enable_rls.sql`, ADR 0003 |
-| 대시보드 | Streamlit (차트·AI 분석·포트폴리오), Streamlit Cloud 배포 | `src/ui/` |
+| 모니터링 | 대시보드 🩺 탭(실행 상태·실패 원인), Slack·Discord·Telegram 알림, 하트비트, **Watchdog** | `src/ui/monitoring_tab.py`, `src/notification/`, `src/monitoring/` |
+| 보안 | Supabase RLS 기본 거부 + 서버 전용 service_role 키, 대시보드 비밀번호 | `scripts/enable_rls.sql`, `src/ui/auth.py` |
+| 대시보드 | Streamlit (차트·AI 분석·포트폴리오·자산 곡선·거래 기록), Streamlit Cloud 배포 | `src/ui/` |
 | 저장소 | Supabase(PostgreSQL) — 지갑·보유·거래 내역, 미설정 시 세션 폴백 | `src/portfolio/`, `src/database/` |
 | 배포 | Docker 이미지 + docker-compose(대시보드/자동매매/헬스체크) | `Dockerfile`, `docker-compose.yml` |
 
@@ -33,6 +33,8 @@ cp .env.example .env                                 # 키 입력 (ANTHROPIC_API
 streamlit run src/ui/streamlit_app.py                # 대시보드
 python -m src.trading.auto_trader                    # 자동매매 1회 (페이퍼)
 python -m src.monitoring.heartbeat --check           # 마지막 실행 정상 여부
+python scripts/go_live_report.py                     # 실전 투입 GO/NO-GO 판정
+python scripts/backup_db.py                          # Supabase 데이터 로컬 백업
 python scripts/backtest_btc.py                       # BTC 전략 백테스트 + Monte Carlo
 ```
 
@@ -49,9 +51,12 @@ docker compose run --rm healthcheck                  # 26시간 내 정상 실�
 | 이름 | 용도 |
 |---|---|
 | `ANTHROPIC_API_KEY` (`CLAUDE_MODEL` 선택) | Claude 분석 |
-| `AI_PROVIDERS` | `claude`(기본) / `openai` / `gemini` / `local` 쉼표 조합 — 2개 이상이면 앙상블 |
+| `AI_PROVIDERS` | `claude`(기본) / `openai` / `gemini` / `local` / `rules`(AI 미사용) 쉼표 조합 — 2개 이상이면 앙상블 |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LOCAL_LLM_BASE_URL` | 추가 AI (없으면 자동 제외) |
 | `SUPABASE_URL`, `SUPABASE_KEY` | 포트폴리오 영구 저장 |
+| `SUPABASE_SERVICE_ROLE_KEY` | 서버 전용 DB 키 (RLS 적용 후 필수) |
+| `DASHBOARD_PASSWORD` | 대시보드 잠금 (없으면 누구나 접속 가능) |
+| `KILL_SWITCH`, `AI_CREDIT_PAUSE` | 비상 정지 / 크레딧 소진 시 일시 중지 |
 | `NOTIFY_WEBHOOK_URL` 또는 `TELEGRAM_BOT_TOKEN`+`TELEGRAM_CHAT_ID` | 실행 결과·장애 알림 |
 | `UPBIT_*`, `KIS_*`, `LIVE_TRADING*` | 실전 매매 (기본 비활성, 런북 참고) |
 
@@ -71,7 +76,8 @@ CI(`.github/workflows/tests.yml`)가 push·PR마다 위 세 가지와 Docker 빌
 
 - API 키·토큰은 코드에 쓰지 않고 환경변수로만 읽습니다 (`.env`는 Git 제외).
 - 실전 주문은 `LIVE_TRADING=true` **와** `LIVE_TRADING_CONFIRM=I_UNDERSTAND_THE_RISKS`가 모두 있어야만 나갑니다.
-- `data/KILL_SWITCH` 파일을 만들면 모든 신규 매수가 즉시 중단됩니다.
+- `data/KILL_SWITCH` 파일을 만들거나 `KILL_SWITCH=true`로 두면 모든 신규 매수가 즉시 중단됩니다.
+- 일상 운영·장애 대응: [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md).
 - 실전 절차: [`docs/LIVE_TRADING_RUNBOOK.md`](docs/LIVE_TRADING_RUNBOOK.md)(BTC), [`docs/STOCK_TRADING_RUNBOOK.md`](docs/STOCK_TRADING_RUNBOOK.md)(주식).
 
 ## 라이선스

@@ -28,6 +28,7 @@ import streamlit as st
 
 from src.database.supabase_client import SupabaseClient, resolve_supabase_key, supabase_key_role
 from src.monitoring.status_board import StatusBoard, load_status_board
+from src.ui.auth import password_configured
 
 logger = logging.getLogger(__name__)
 
@@ -80,16 +81,20 @@ def _load_board_cached() -> StatusBoard:
     return load_status_board(source, key_role=key_role)
 
 
+@st.fragment(run_every="5m")
 def render_monitoring_tab() -> None:
-    """모니터링 탭 전체를 그린다."""
+    """모니터링 탭 전체를 그린다 (5분마다 이 탭만 자동 갱신)."""
     st.subheader("🩺 자동매매 모니터링")
     if st.button("🔄 새로고침", key="monitoring_refresh"):
         _load_board_cached.clear()
     board = _load_board_cached()
+    details = (board.last_run or {}).get("details") or {}
 
     # 1) 상태 배너
     if not board.data_available:
         st.info("실행 기록을 읽을 수 없습니다 (Supabase 미연결). 아래 보안 상태를 확인하세요.")
+    elif board.health.healthy and details.get("ai_paused"):
+        st.warning(f"⏸️ {board.health.reason}")
     elif board.health.healthy:
         st.success(f"✅ {board.health.reason}")
     else:
@@ -100,7 +105,6 @@ def render_monitoring_tab() -> None:
         st.warning(f"**추정 원인:** {board.diagnosis.hint}")
 
     # 3) 마지막 실행 지표
-    details = (board.last_run or {}).get("details") or {}
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("마지막 실행", format_kst((board.last_run or {}).get("timestamp")))
     c2.metric("분석 종목", details.get("analyzed", "-"))
@@ -123,5 +127,10 @@ def render_monitoring_tab() -> None:
 
     # 5) 보안 상태
     st.markdown("#### 보안")
+    if password_configured():
+        st.success("대시보드 비밀번호: 설정됨 ✅")
+    else:
+        st.warning("대시보드 비밀번호가 없습니다 ⚠️ — 주소를 아는 누구나 볼 수 있고 가상 매매도 할 수 있습니다. "
+                   "Streamlit Secrets에 DASHBOARD_PASSWORD를 등록하세요.")
     level, text = _KEY_ROLE_TEXT.get(board.key_role, _KEY_ROLE_TEXT["unknown"])
     getattr(st, level)(text)

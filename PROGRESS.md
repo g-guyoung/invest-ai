@@ -1,7 +1,7 @@
 # 📊 INVEST AI — 진행 상황 (PROGRESS.md)
 
-**최종 업데이트:** 2026-12-15 (Supabase RLS 보안 + 대시보드 모니터링 탭)
-**현재 위치:** Phase 5~9 코드 완료 → 사용자 액션(크레딧 충전·SOFI 복구 SQL·키 발급) 후 운영 검증 단계
+**최종 업데이트:** 2026-12-28 (손절·익절, AI 일시 중지, 실전 판정 수정, 운영 보강)
+**현재 위치:** Phase 1~9 코드 완료, Phase 10 운영 도구 완료 → 9장의 사용자 액션 후 운영 검증 단계
 
 > 세부 이력은 `CLAUDE.md` 6장, 최초 계획은 `PROJECT_ROADMAP.md`, 아키텍처는 `docs/ARCHITECTURE.md` 참고.
 
@@ -12,7 +12,7 @@
 | 항목 | 상태 |
 |---|---|
 | 코드 | Phase 1~5 완료 (수집 → 지표 → Claude 분석 → 페이퍼 트레이딩 → 리스크 가드) |
-| 테스트 | **511 passed / 0 failed** (2026-12-15) |
+| 테스트 | **564 passed / 0 failed** (2026-12-28) |
 | 품질 | ruff 0건 · mypy 0건 (`pyproject.toml`), CI에서 매 PR 검사 |
 | 배포 | Streamlit Cloud (main push 시 자동 재배포) |
 | 저장소 | Supabase (Seoul) — 지갑/보유/거래내역 영구 저장 |
@@ -45,6 +45,7 @@
 | **8** | **모니터링**: Slack·Discord·Telegram 알림 + 하트비트 헬스체크 + **대시보드 🩺 모니터링 탭**(실패 원인 자동 분류) | ✅ (2026-12-15) |
 | **9** | **Docker** 이미지 + compose + CI 빌드 검사 | ✅ (2026-12-14) |
 | **10-1** | **Supabase RLS** 기본 거부 + service_role 키 (`scripts/enable_rls.sql`, ADR 0003) | ✅ 코드 (2026-12-15, 사용자가 키 등록 → SQL 실행) |
+| **10-2** | **운영 보강**: 손절·익절, 자산 기록, Watchdog, 백업, 비밀번호, 실전 판정 수정 | ✅ (2026-12-28) |
 | 10 | Production 운영 (실전 소액 검증) | ⏳ 사용자 결정·계좌 필요 |
 
 ---
@@ -82,7 +83,7 @@
 
 ---
 
-## 5. 지금 사용자가 해야 할 일 (Claude가 대신 못 하는 것)
+## 5. (이력) 2026-12-14 당시 사용자 할 일 — 최신 목록은 9장
 
 0. **Anthropic API 크레딧 충전** — 2026-11-25부터 잔액 부족으로 매일 분석이 전부 실패 중
    (이제는 실패 시 Actions가 빨간불 + 알림이 오도록 바뀜). console.anthropic.com → Billing.
@@ -146,3 +147,23 @@ Prometheus/Grafana(단일 사용자 규모에선 하트비트+알림으로 충�
 4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (system_heartbeats 테이블도 함께 생성)
 
 AI 분석은 사용자 결정(2026-12-15)으로 크레딧 충전 전까지 멈춰둔다. 모니터링 탭에 "AI API 크레딧 소진"으로 표시된다.
+
+---
+
+## 9. 2026-12-28 운영 보강과 남은 일
+
+상세 변경은 `CHANGELOG.md` 0.8.0, 운영 방법은 `docs/OPERATIONS_RUNBOOK.md`.
+
+**사용자 액션 (순서 중요)**
+1. PR 머지
+2. Supabase service_role 키를 Streamlit Secrets와 GitHub Secrets에 `SUPABASE_SERVICE_ROLE_KEY`로 등록
+3. Streamlit Secrets에 `DASHBOARD_PASSWORD` 등록
+4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (자산 기록 테이블도 이때 생성)
+5. SOFI 복구 SQL(`scripts/repair_2026-09-04_sofi_nan.sql`)을 아직 안 했다면 실행
+6. Actions → Go-Live Report 실행으로 실제 성과 확인
+7. (원할 때) Anthropic 크레딧 충전 → AI 분석 자동 재개
+
+**의도적으로 보류**
+- 실전 주문 활성화: 판정 리포트 GO + 사용자 승인 + 브로커 키가 모두 필요
+- AWS Lambda 이관, Redis, Prometheus/Grafana: 하루 1회·단일 사용자 규모에서는 비용과 복잡도만 늘어남
+- 포트폴리오 최적화(Markowitz): 자산 기록이 최소 몇 달 쌓인 뒤에 의미가 있음

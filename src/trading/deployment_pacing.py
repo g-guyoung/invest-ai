@@ -18,6 +18,9 @@ AI가 신뢰도 부족을 이유로 계속 관망(HOLD)만 하면 매매 학습(
    신호라도 강제로 매수를 발동한다 (AutoTrader에서 처리). 이때도 SELL 신호는
    존중한다(이미 보유 중이라는 뜻이므로 강제 대상이 아니다).
 
+캠페인 기간이 지나면 1·2단계 모두 꺼지고 시장별 기본 기준으로 매매한다.
+새 캠페인을 시작하려면 CAMPAIGN_START_DATE를 바꾼다.
+
 이 모듈은 순수 계산 로직만 담당하고(Pure Function), 실제 매매 실행은
 src.trading.auto_trader.AutoTrader가 담당한다 (관심사 분리).
 """
@@ -128,9 +131,13 @@ def compute_deployment_status(
     deployed_pct = min(1.0, deployed_amount / initial_balance)
     target_pct = min(1.0, days_elapsed / duration_days)
 
-    behind_schedule = deployed_pct < target_pct
+    # 캠페인은 정해진 기간에만 적용된다. 끝난 뒤에도 켜 두면 매도로 현금이 생길 때마다
+    # HOLD 신호에도 남은 현금 전액을 강제 매수하게 된다 (days_remaining이 계속 0이므로).
+    campaign_active = days_elapsed <= duration_days
+    behind_schedule = campaign_active and deployed_pct < target_pct
     force_mode = (
-        days_remaining <= FORCE_BUY_DAYS_REMAINING_THRESHOLD
+        campaign_active
+        and days_remaining <= FORCE_BUY_DAYS_REMAINING_THRESHOLD
         and deployed_pct < FORCE_BUY_DEPLOYED_PCT_THRESHOLD
     )
 

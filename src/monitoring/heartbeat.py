@@ -140,7 +140,11 @@ def evaluate_heartbeat(
         return HealthReport(False, f"마지막 실행이 {age_hours:.1f}시간 전입니다 (한도 {max_age_hours}h).", age_hours)
     if record.get("status") == "failed":
         return HealthReport(False, "마지막 실행이 전부 실패했습니다.", age_hours)
-    note = " (일부 실패)" if record.get("status") == "degraded" else ""
+    details = record.get("details")
+    if isinstance(details, dict) and details.get("ai_paused"):
+        note = " (AI 분석 일시 중지 중, 손절·익절만 동작)"
+    else:
+        note = " (일부 실패)" if record.get("status") == "degraded" else ""
     return HealthReport(True, f"정상 — {age_hours:.1f}시간 전 실행{note}", age_hours)
 
 

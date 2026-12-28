@@ -3,7 +3,7 @@
 
 [project]
 name = "invest-ai"
-version = "0.6.0"
+version = "0.8.0"
 description = "AI 투자 분석·자동매매 플랫폼 (한국/미국 주식 + 암호화폐)"
 requires-python = ">=3.11"
 

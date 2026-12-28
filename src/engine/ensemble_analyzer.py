@@ -156,12 +156,19 @@ def _local() -> BaseAnalyzer:
     return local_llm_analyzer()
 
 
+def _rules() -> BaseAnalyzer:
+    from src.engine.rule_analyzer import RuleBasedAnalyzer
+
+    return RuleBasedAnalyzer()
+
+
 #: AI_PROVIDERS에 쓸 수 있는 이름 → 생성 함수 (Plugin Registry).
 ANALYZER_BUILDERS: dict[str, Callable[[], BaseAnalyzer]] = {
     "claude": _claude,
     "openai": _openai,
     "gemini": _gemini,
     "local": _local,
+    "rules": _rules,  # AI 미사용 (토큰 비용 0)
 }
 
 

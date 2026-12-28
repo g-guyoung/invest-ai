@@ -32,6 +32,18 @@ CREATE TABLE IF NOT EXISTS system_heartbeats (
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 1-2. 일별 자산 기록 테이블 (자산 곡선·일일 손실 한도용, init_db.sql에도 포함)
+CREATE TABLE IF NOT EXISTS equity_snapshots (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    category VARCHAR(20) NOT NULL,
+    snapshot_date DATE NOT NULL,
+    cash DECIMAL(20, 2) NOT NULL,
+    holdings_value DECIMAL(20, 2) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, category, snapshot_date)
+);
+
 -- 2. public 스키마의 모든 테이블에 RLS 켜기 (새로 추가된 테이블도 자동 포함)
 DO $$
 DECLARE

@@ -51,6 +51,11 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AI_PROVIDERS: ${{ vars.AI_PROVIDERS || 'claude' }}
+          # 크레딧 소진을 실패가 아닌 "계획된 일시 중지"로 처리 (충전하면 자동 재개).
+          # 다시 실패 알림을 받으려면 저장소 Variables에 AI_CREDIT_PAUSE=false
+          AI_CREDIT_PAUSE: ${{ vars.AI_CREDIT_PAUSE || 'true' }}
+          # 비상 정지: 저장소 Variables에 KILL_SWITCH=true → 신규 매수 전부 차단
+          KILL_SWITCH: ${{ vars.KILL_SWITCH }}
           NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

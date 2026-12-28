@@ -44,8 +44,14 @@ GitHub Actions로 매일 자동 실행한다 (.github/workflows/auto_trade.yml �
 - 1회 매수 금액은 카테고리 보유 현금의 max_position_pct를 넘지 않으며,
   신뢰도가 높을수록 비중을 키운다(선형 스케일). 시장별 기본값은
   market_profiles.MARKET_PROFILES 참고 (암호화폐는 더 보수적).
-- Stop Loss / ATR Stop / Daily Loss Limit / Max Drawdown 등은 다음 단계에서
-  거래 이력이 쌓인 뒤 확장한다 (CLAUDE.md 리스크 관리 원칙 참고).
+- 손절·익절(exit_rules.py)은 AI 분석보다 먼저, 보유 종목 전체에 대해 실행한다.
+- 낙폭·일일 손실·주문 횟수 한도는 RiskGuard가 매수 직전에 검사한다.
+
+AI 크레딧 소진 시
+-----------------
+첫 종목에서 크레딧 소진이 확인되면 남은 종목은 호출하지 않고 "일시 중지"로 표시한다.
+충전하면 다음 실행부터 저절로 재개된다. AI_CREDIT_PAUSE=true면 이 상태를 실패가 아닌
+계획된 중지로 보고 종료 코드 0을 돌려준다 (기본은 실패로 알림).
 
 1개월 소진 페이싱 (신규, deployment_pacing.py)
 ----------------------------------------------
@@ -71,8 +77,9 @@ import math
 import os
 import random
 import sys
+from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -80,17 +87,19 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from src.common.env_loader import load_environment
+from src.common.env_loader import env_flag, load_environment
 from src.engine.base_analyzer import AnalysisResult, AnalyzerError, BaseAnalyzer, Signal
-from src.engine.indicators import add_indicators
+from src.engine.ensemble_analyzer import EnsembleAnalyzer, create_analyzer
+from src.engine.indicators import add_indicators, calc_atr
 from src.engine.market_profiles import MarketProfile, get_profile
 from src.fetcher.base_fetcher import FetcherError
 from src.fetcher.fetcher_registry import FetcherRegistry
 from src.monitoring.heartbeat import write_heartbeat
-from src.monitoring.status_board import HeartbeatSink, publish_heartbeat, truncate_error
+from src.monitoring.status_board import HeartbeatSink, is_credit_exhausted, publish_heartbeat, truncate_error
 from src.notification.notifier import Alert, AlertLevel, BaseNotifier, build_notifier_from_env
 from src.portfolio import session_portfolio as sp
 from src.portfolio.constants import PortfolioState
+from src.portfolio.equity import EquityStore, load_baselines, record_snapshot
 from src.portfolio.valuation import CachingPriceLookup, PriceLookup, value_book, yahoo_last_close
 from src.trading.deployment_pacing import (
     CAMPAIGN_DURATION_DAYS,
@@ -101,11 +110,15 @@ from src.trading.deployment_pacing import (
     compute_deployment_status,
     pacing_adjusted_min_confidence,
 )
+from src.trading.exit_rules import evaluate_exit, get_exit_policy
 
 if TYPE_CHECKING:
+    from src.database.supabase_client import SupabaseClient
     from src.execution.risk_guard import RiskGuard
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_USER_ID = 1
 
 
 @dataclass(frozen=True)
@@ -251,6 +264,8 @@ class TradeDecision:
         error: 예외 발생 시 메시지.
         forced: 1개월 소진 페이싱에 의해 강제로 매수가 발동됐는지 여부
             (True면 executed=True라도 AI의 자체 판단만으로 산 것이 아니라는 뜻).
+        exit_kind: 손절·익절 규칙으로 청산한 건이면 "손절"/"익절" (AI 분석 건이 아님).
+        skipped: AI 일시 중지로 분석하지 않고 넘어간 종목인지 여부.
     """
 
     item: WatchlistItem
@@ -260,6 +275,8 @@ class TradeDecision:
     message: str = ""
     error: str | None = None
     forced: bool = False
+    exit_kind: str | None = None
+    skipped: bool = False
 
 
 class AutoTrader:
@@ -277,6 +294,8 @@ class AutoTrader:
         campaign_duration_days: int = CAMPAIGN_DURATION_DAYS,
         risk_guard: RiskGuard | None = None,
         price_lookup: PriceLookup | None = None,
+        equity_store: EquityStore | None = None,
+        user_id: int = DEFAULT_USER_ID,
     ) -> None:
         """AutoTrader를 초기화한다.
 
@@ -297,6 +316,9 @@ class AutoTrader:
             risk_guard: 매수 직전 최종 리스크 검사기. 생략 시 기본 한도.
             price_lookup: (카테고리, 표시 심볼) → 현재가 함수. RiskGuard 낙폭 검사용
                 평가금액 계산에 쓴다. 생략 시 Yahoo 최근 종가 조회(실행 단위 캐시).
+            equity_store: 일별 자산 기록 저장소. 생략하면 기록하지 않고
+                일일 손실 한도 검사도 생략한다.
+            user_id: 자산 기록에 쓸 사용자 ID.
         """
         self.analyzer = analyzer
         self.config = config
@@ -314,6 +336,12 @@ class AutoTrader:
         self.risk_guard = risk_guard if risk_guard is not None else _RiskGuard()
         # 평가금액(Mark-to-Market) 계산용 시세 조회 — 실행 단위로 캐시해 중복 호출을 막는다.
         self.price_lookup = CachingPriceLookup(price_lookup or yahoo_last_close)
+        self.equity_store = equity_store
+        self.user_id = user_id
+        #: AI 크레딧 소진이 확인되면 그 오류 메시지 (이번 실행의 남은 분석을 건너뜀).
+        self.ai_pause_reason: str | None = None
+        self._baselines: dict[str, float] = {}
+        self._orders_today: Counter[str] = Counter()
 
     def _resolve_config(self, item: WatchlistItem) -> TradingConfig:
         """종목에 적용할 TradingConfig를 결정한다.
@@ -462,6 +490,8 @@ class AutoTrader:
                     available_cash=book["cash"],
                     initial_balance=sp.INITIAL_BALANCE,
                     current_total=valuation.total,
+                    day_start_total=self._baselines.get(item.category),
+                    orders_today=self._orders_today[item.category],
                     allow_full_cash=is_forced,  # 강제매수(전액 소진 정책)는 비중 상한 면제
                 )
                 if not verdict.allowed:
@@ -479,6 +509,7 @@ class AutoTrader:
                 )
                 decision.executed = ok
                 decision.forced = is_forced
+                self._orders_today[item.category] += int(ok)
                 decision.message = (f"[강제매수]{pacing_note} " if is_forced else "") + msg
 
             else:
@@ -487,23 +518,105 @@ class AutoTrader:
         except (AnalyzerError, FetcherError) as exc:
             decision.error = str(exc)
             logger.error(f"{item.display_symbol} 자동매매 실패: {exc}")
+            if isinstance(exc, AnalyzerError) and self._should_pause(str(exc)):
+                self.ai_pause_reason = str(exc)
         except Exception as exc:
             decision.error = str(exc)
             logger.exception(f"{item.display_symbol} 자동매매 중 예상치 못한 오류")
 
         return decision
 
-    def run_all(self) -> list[TradeDecision]:
-        """감시 종목 전체에 대해 자동매매를 1회 실행한다.
+    def _should_pause(self, error_text: str) -> bool:
+        """이 오류 뒤에 남은 종목의 AI 호출을 건너뛸지 판단한다.
+
+        앙상블은 모델마다 실패 이유가 다를 수 있으므로(한 모델은 크레딧, 다른 모델은
+        일시 오류) 건너뛰지 않고 종목마다 다시 시도한다.
+        """
+        return not isinstance(self.analyzer, EnsembleAnalyzer) and is_credit_exhausted(error_text)
+
+    def run_exits(self, state: PortfolioState) -> list[TradeDecision]:
+        """보유 종목 전체에 손절·익절 규칙을 적용한다 (AI 호출 없음).
+
+        Args:
+            state: 포트폴리오 상태.
 
         Returns:
-            종목별 TradeDecision 리스트.
+            청산 조건에 걸린 종목의 TradeDecision 리스트 (해당 없으면 빈 리스트).
+            시세를 못 가져온 종목은 경고만 남기고 그대로 보유한다.
+        """
+        from src.ui.symbol_catalog import normalize_symbol
+
+        decisions: list[TradeDecision] = []
+        for category, book in state["portfolio"].items():
+            for symbol, holding in list(book["holdings"].items()):
+                info = normalize_symbol(symbol, category)
+                if info is None:
+                    continue
+                try:
+                    df = FetcherRegistry.get_ohlcv(
+                        symbol=info["yahoo_symbol"], market="yahoo", interval="1d", limit=30,
+                    )
+                    if df is None or df.empty:
+                        raise FetcherError("가격 데이터 없음")
+                    price = float(df["close"].iloc[-1])
+                    atr = float(calc_atr(df["high"], df["low"]).iloc[-1])
+                except Exception as exc:  # noqa: BLE001 - 한 종목의 시세 오류가 나머지 청산을 막으면 안 됨
+                    logger.warning(f"{symbol} 청산 검사 생략 (시세 조회 실패): {exc}")
+                    continue
+                self.price_lookup.remember(category, symbol, price)
+                signal = evaluate_exit(float(holding["avg_price"]), price, atr, get_exit_policy(category))
+                if signal is None:
+                    continue
+                ok, msg = sp.sell(
+                    state, category, symbol, price,
+                    source="AUTO_AI", ai_signal=Signal.SELL.value, ai_reason=signal.reason,
+                )
+                decisions.append(TradeDecision(
+                    item=WatchlistItem(category, info["yahoo_symbol"], symbol, holding["name"]),
+                    signal=Signal.SELL, executed=ok, message=f"{signal.reason} {msg}",
+                    exit_kind=signal.kind.value,
+                ))
+        return decisions
+
+    def _record_equity(self, state: PortfolioState, today: date) -> None:
+        """실행이 끝난 뒤 카테고리별 평가금액을 기록한다."""
+        if self.equity_store is None:
+            return
+        for category, book in state["portfolio"].items():
+            valuation = value_book(book, category, self.price_lookup)
+            record_snapshot(self.equity_store, self.user_id, category, valuation, today)
+
+    def run_all(self) -> list[TradeDecision]:
+        """손절·익절 → 감시 종목 AI 매매 → 자산 기록 순서로 1회 실행한다.
+
+        Returns:
+            청산 건과 감시 종목별 TradeDecision을 합친 리스트.
+
+        Raises:
+            Exception: 포트폴리오를 불러오지 못한 경우. 잘못된 잔액으로 매매하지 않도록
+                전체 실행을 중단한다.
         """
         state: PortfolioState = {}
+        today = self.today or datetime.now(UTC).date()
         self.price_lookup.clear()
-        decisions = []
+        self.ai_pause_reason = None
+        self._orders_today.clear()
+        sp.init_portfolio(state)
+        self._baselines = load_baselines(self.equity_store, self.user_id, today)
+
+        decisions = self.run_exits(state)
+        for d in decisions:
+            logger.info(f"[{d.item.category}] {d.item.display_symbol}: {d.message}")
+        # 방금 청산한 종목을 같은 실행에서 되사지 않는다.
+        exited = {(d.item.category, d.item.display_symbol) for d in decisions if d.executed}
+
         for item in self.watchlist:
-            decision = self.run_once(state, item)
+            if (item.category, item.display_symbol) in exited:
+                decision = TradeDecision(item=item, skipped=True, message="오늘 청산한 종목 - 재매수 생략")
+            elif self.ai_pause_reason:
+                decision = TradeDecision(item=item, skipped=True, message="AI 크레딧 소진 - 분석 일시 중지")
+            else:
+                decision = self.run_once(state, item)
             decisions.append(decision)
             # str+Enum은 f-string에서 "Signal.SELL"로 찍히므로 .value로 명시 변환한다.
             signal_text = getattr(decision.signal, "value", decision.signal)
@@ -512,6 +625,7 @@ class AutoTrader:
                 f"{signal_text} (conf={decision.confidence}) -> "
                 f"{decision.message or decision.error}"
             )
+        self._record_equity(state, today)
         return decisions
 
 
@@ -527,13 +641,15 @@ def all_analyses_failed(decisions: list[TradeDecision]) -> bool:
         decisions: run_all()의 결과.
 
     Returns:
-        decisions가 비어 있지 않고 전부 error가 있으면 True.
+        실제로 분석을 시도한 종목이 있고 전부 error면 True.
+        손절·익절 건과 건너뛴 종목은 분석 시도가 아니므로 제외한다.
 
     Examples:
         >>> all_analyses_failed([])
         False
     """
-    return bool(decisions) and all(d.error for d in decisions)
+    attempted = [d for d in decisions if d.exit_kind is None and not d.skipped]
+    return bool(attempted) and all(d.error for d in attempted)
 
 
 def main() -> int:
@@ -546,7 +662,6 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO)
     load_environment()
 
-    from src.engine.ensemble_analyzer import create_analyzer
     from src.trading.auto_trader_logger import log_auto_trade_result
 
     watchlist = build_daily_watchlist(sample_size=3)
@@ -555,8 +670,13 @@ def main() -> int:
     )
 
     # AI_PROVIDERS 환경변수로 모델 선택 (기본 claude, 예: "claude,gemini"면 앙상블 투표)
-    trader = AutoTrader(analyzer=create_analyzer(), watchlist=watchlist)
-    decisions = trader.run_all()
+    trader = AutoTrader(analyzer=create_analyzer(), watchlist=watchlist, equity_store=_equity_store())
+    try:
+        decisions = trader.run_all()
+    except Exception as exc:
+        # 잔액을 읽지 못한 채 매매하면 원장이 망가진다 → 매매 없이 실패로 알리고 끝낸다.
+        logger.exception("자동매매를 시작하지 못했습니다")
+        decisions = [TradeDecision(item=i, error=f"실행 중단: {exc}") for i in watchlist]
 
     # 📊 자동으로 CSV/JSON에 기록 (로그 저장)
     log_auto_trade_result(decisions)
@@ -564,29 +684,37 @@ def main() -> int:
     executed = sum(1 for d in decisions if d.executed)
     forced = sum(1 for d in decisions if d.forced)
     logger.info(
-        f"자동매매 완료: {len(decisions)}개 종목 분석, {executed}건 체결"
+        f"자동매매 완료: {len(decisions)}개 종목 처리, {executed}건 체결"
         f"(그 중 강제매수 {forced}건)"
     )
 
-    failed = all_analyses_failed(decisions)
-    report_run(decisions, failed=failed)
+    # 크레딧 소진을 "계획된 중지"로 볼지는 설정으로만 정한다 (기본은 실패로 알림).
+    paused = trader.ai_pause_reason is not None and env_flag("AI_CREDIT_PAUSE")
+    failed = all_analyses_failed(decisions) and not paused
+    report_run(decisions, failed=failed, paused=paused)
+
+    if paused:
+        logger.warning("AI 크레딧 소진으로 분석을 일시 중지했습니다. 충전하면 다음 실행부터 자동 재개됩니다.")
 
     if failed:
         logger.error(
             "모든 종목 분석이 실패했습니다 (첫 오류: %s). "
             "AI API 크레딧 잔액과 API 키(ANTHROPIC_API_KEY 등)를 확인하세요.",
-            decisions[0].error,
+            next(d.error for d in decisions if d.error),
         )
         return 1
     return 0
 
 
-def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str, dict[str, Any], str]:
+def summarize_run(
+    decisions: list[TradeDecision], *, failed: bool, paused: bool = False
+) -> tuple[str, dict[str, Any], str]:
     """실행 결과를 하트비트 상태·수치·알림 본문으로 요약한다 (순수 함수).
 
     Parameters:
         decisions: run_all() 결과.
         failed: 전부 실패 여부 (all_analyses_failed).
+        paused: AI 크레딧 소진으로 계획된 일시 중지 상태인지.
 
     Returns:
         (status, details, body) — status는 "ok"/"degraded"/"failed".
@@ -597,7 +725,9 @@ def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str,
     """
     errors = [d for d in decisions if d.error]
     details = {
-        "analyzed": len(decisions),
+        "analyzed": sum(1 for d in decisions if d.exit_kind is None and not d.skipped and not d.error),
+        "exits": sum(1 for d in decisions if d.exit_kind and d.executed),
+        "ai_paused": paused,
         "executed": sum(1 for d in decisions if d.executed),
         "forced": sum(1 for d in decisions if d.forced),
         "errors": len(errors),
@@ -605,7 +735,8 @@ def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str,
     }
     status = "failed" if failed else ("degraded" if errors else "ok")
     lines = [
-        f"분석 {details['analyzed']}건 · 체결 {details['executed']}건 · 오류 {details['errors']}건",
+        f"분석 {details['analyzed']}건 · 체결 {details['executed']}건"
+        f"(손절·익절 {details['exits']}건) · 오류 {details['errors']}건",
         *(
             f"- {d.item.display_symbol}: {getattr(d.signal, 'value', '-')} → {d.message}"
             for d in decisions if d.executed
@@ -616,8 +747,8 @@ def summarize_run(decisions: list[TradeDecision], *, failed: bool) -> tuple[str,
     return status, details, "\n".join(lines)
 
 
-def _heartbeat_sink() -> HeartbeatSink | None:
-    """Supabase가 설정돼 있으면 하트비트 기록용 클라이언트를 만든다 (실패 시 None).
+def _supabase_client() -> SupabaseClient | None:
+    """Supabase가 설정돼 있으면 클라이언트를 만든다 (실패 시 None).
 
     Returns:
         SupabaseClient 또는 None (키 없음·패키지 없음·초기화 실패).
@@ -629,19 +760,48 @@ def _heartbeat_sink() -> HeartbeatSink | None:
 
         return SupabaseClient()
     except Exception as exc:  # noqa: BLE001 - 모니터링 기록 실패가 매매를 막으면 안 됨
-        logger.warning(f"하트비트용 Supabase 연결 실패: {exc}")
+        logger.warning(f"Supabase 연결 실패: {exc}")
         return None
 
 
-def report_run(decisions: list[TradeDecision], *, failed: bool, notifier: BaseNotifier | None = None) -> None:
+def _heartbeat_sink() -> HeartbeatSink | None:
+    """하트비트를 기록할 원격 저장소 (없으면 None)."""
+    return _supabase_client()
+
+
+def _equity_store() -> EquityStore | None:
+    """자산 기록 저장소를 돌려준다.
+
+    Returns:
+        포트폴리오가 실제로 Supabase에서 로드될 때만 클라이언트. 세션 저장소로 폴백한
+        상태에서 기록하면 초기 자금 100만원이 진짜 자산처럼 남으므로 None을 돌려준다.
+    """
+    from src.portfolio.repository_factory import get_repository
+    from src.portfolio.supabase_repository import SupabasePortfolioRepository
+
+    repository = get_repository()
+    return repository.client if isinstance(repository, SupabasePortfolioRepository) else None
+
+
+def report_run(
+    decisions: list[TradeDecision],
+    *,
+    failed: bool,
+    paused: bool = False,
+    notifier: BaseNotifier | None = None,
+    today: date | None = None,
+) -> None:
     """하트비트를 기록하고 알림을 보낸다 (실패해도 예외를 던지지 않음).
 
     Parameters:
         decisions: run_all() 결과.
         failed: 전부 실패 여부.
+        paused: AI 일시 중지 상태. 매일 같은 알림이 반복되지 않도록 체결이 있거나
+            월요일일 때만 알린다.
         notifier: 알림기 (생략 시 환경변수로 생성, 미설정이면 아무것도 안 보냄).
+        today: 기준 날짜 (테스트용).
     """
-    status, details, body = summarize_run(decisions, failed=failed)
+    status, details, body = summarize_run(decisions, failed=failed, paused=paused)
     try:
         beat = write_heartbeat("auto_trader", status, details)
     except OSError as exc:
@@ -650,12 +810,18 @@ def report_run(decisions: list[TradeDecision], *, failed: bool, notifier: BaseNo
         # 대시보드(Streamlit Cloud)는 러너의 로컬 파일을 볼 수 없으므로 Supabase에도 남긴다.
         publish_heartbeat(beat, _heartbeat_sink())
 
+    is_monday = (today or datetime.now(UTC).date()).weekday() == 0
+    if paused and not details["executed"] and not is_monday:
+        return
+
     level = {"ok": AlertLevel.INFO, "degraded": AlertLevel.WARNING, "failed": AlertLevel.CRITICAL}[status]
     title = {
         "ok": "자동매매 실행 완료",
         "degraded": "자동매매 일부 종목 실패",
         "failed": "자동매매 전부 실패 — API 크레딧/키 확인 필요",
     }[status]
+    if paused:
+        title = "AI 분석 일시 중지 중 (크레딧 소진) — 손절·익절만 동작"
     (notifier or build_notifier_from_env()).send(Alert(level, title, body))
 
 

@@ -72,7 +72,7 @@ class _FakeSupabaseClient:
     def health_check(self) -> bool:
         return True
 
-    def get_wallet(self, user_id, category):
+    def get_wallet(self, user_id, category, *, strict=False):
         self.calls.append(("get_wallet", category))
         return self.wallets.get(category)
 
@@ -85,7 +85,7 @@ class _FakeSupabaseClient:
         self.calls.append(("update_wallet_cash", category, cash))
         return True
 
-    def get_holdings(self, user_id, category):
+    def get_holdings(self, user_id, category, *, strict=False):
         return self.holdings.get(category, [])
 
     def upsert_holding(self, user_id, category, symbol, name, qty, avg_price):

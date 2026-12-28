@@ -1,0 +1,30 @@
+name: Go-Live Report
+
+# 페이퍼 트레이딩 성과로 실전 투입 GO/NO-GO를 판정한다 (수동 실행, 읽기 전용 리포트).
+# 결과는 실행 화면의 Summary 탭에 나온다. 실전 매매 설정은 바꾸지 않는다.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Evaluate
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python scripts/go_live_report.py
+      - name: Summary
+        run: |
+          { echo '```'; cat data/go_live_report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

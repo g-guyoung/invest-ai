@@ -25,10 +25,15 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from src.common.env_loader import env_flag
+
 logger = logging.getLogger(__name__)
 
 #: Kill Switch 파일 경로 — 이 파일이 존재하면 모든 신규 매수를 차단한다.
 KILL_SWITCH_FILE = Path(__file__).resolve().parents[2] / "data" / "KILL_SWITCH"
+
+#: 환경변수 방식 Kill Switch (GitHub Actions 저장소 Variables용).
+KILL_SWITCH_ENV = "KILL_SWITCH"
 
 
 @dataclass(frozen=True)
@@ -84,8 +89,13 @@ class RiskGuard:
     # ------------------------------------------------------------------
 
     def is_kill_switch_on(self) -> bool:
-        """Kill Switch 파일 존재 여부."""
-        return self.kill_switch_file.exists()
+        """Kill Switch가 켜져 있는지 확인한다.
+
+        Returns:
+            파일(data/KILL_SWITCH)이 있거나 환경변수 KILL_SWITCH가 켜져 있으면 True.
+            GitHub Actions에는 파일을 만들 수 없어 저장소 Variables로도 멈출 수 있게 한다.
+        """
+        return self.kill_switch_file.exists() or env_flag(KILL_SWITCH_ENV)
 
     def check_daily_loss(
         self, initial_balance: float, day_start_total: float, current_total: float
@@ -193,7 +203,7 @@ class RiskGuard:
             return RiskVerdict(
                 False,
                 f"🛑 KILL SWITCH 활성화됨 ({self.kill_switch_file}) — 모든 매수 차단. "
-                "재개하려면 이 파일을 삭제하세요.",
+                f"재개하려면 이 파일을 삭제하고 환경변수 {KILL_SWITCH_ENV}를 끄세요.",
             )
 
         checks = [
