@@ -2,6 +2,17 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/). 날짜는 KST.
 
+## [0.9.0] — 2026-12-28
+
+### Added
+- 대시보드 첫 화면 **🏠 한눈에 보기** (`src/ui/overview_tab.py`) — 세 시장 평균 수익률, 시장별 자산, 자산 구성, 보유 종목 수익률, 자산 곡선, 최근 거래.
+- **🔮 AI 신호** 탭 (`src/ui/signals_tab.py`) — 분류 모델의 오늘 신호(`system_heartbeats`의 `ml_signals`)와 검증 성적표(`models/metrics.json`).
+
+### Changed
+- **대시보드 기본값을 잠금으로 변경**: `DASHBOARD_PASSWORD`가 없으면 화면이 열리지 않는다. 로컬 전용은 `DASHBOARD_ALLOW_OPEN=true`.
+- 통화가 다른 세 시장의 금액을 그대로 더하던 "전체 통산 자산"을 평균 수익률로 교체.
+- 휴대폰에서는 사이드바를 접은 채로 시작. Streamlit 1.50 이상 필요.
+
 ## [0.8.0] — 2026-12-28
 
 ### Added

@@ -113,7 +113,7 @@ def build_equity_figure(returns: pd.DataFrame) -> go.Figure:
     for category in [c for c in CATEGORIES if c in returns.columns]:
         series = returns[category].dropna()
         fig.add_trace(go.Scatter(
-            x=series.index, y=series, name=category, mode="lines+markers",
+            x=series.index, y=series, name=category, mode="lines+markers" if len(series) <= 14 else "lines",
             line={"width": 2, "color": CATEGORY_COLORS[category]}, marker={"size": 8},
             hovertemplate="%{y:+.2f}%",
         ))
@@ -144,14 +144,19 @@ def _load_trades(since: str) -> list[dict[str, Any]]:
     return repo.client.get_recent_trades(repo.user_id, since, limit=1000)
 
 
-def render_equity_section() -> None:
-    """자산 곡선과 시장별 수익률·최대 낙폭을 그린다."""
+def render_equity_section(key: str) -> None:
+    """자산 곡선과 시장별 수익률·최대 낙폭을 그린다.
+
+    Parameters:
+        key: 같은 그래프를 여러 탭에 그릴 때 구분할 이름.
+    """
     st.markdown("#### 📈 자산 곡선")
     snapshots = _load_snapshots((date.today() - timedelta(days=365)).isoformat())
     returns = build_return_series(snapshots)
     if returns.empty:
         st.caption("아직 기록이 없습니다. 자동매매가 하루 한 번 자산을 기록하면 여기에 그려집니다.")
         return
+    st.caption("첫 기록한 날을 0%로 놓은 수익률입니다.")
     for column, category in zip(st.columns(len(CATEGORIES)), CATEGORIES, strict=True):
         totals = [
             float(s["cash"]) + float(s["holdings_value"]) for s in snapshots if s["category"] == category
@@ -159,9 +164,39 @@ def render_equity_section() -> None:
         stats = compute_equity_stats(totals)
         column.metric(category, f"{stats.total_return:+.2%}")
         column.caption(f"최대 낙폭 -{stats.max_drawdown:.1%} · {stats.days}일 기록")
-    st.plotly_chart(build_equity_figure(returns), use_container_width=True)
+    st.plotly_chart(build_equity_figure(returns), key=key)
     with st.expander("표로 보기"):
-        st.dataframe(returns.round(2), use_container_width=True)
+        st.dataframe(returns.round(2))
+
+
+def _trades_since(portfolio: Mapping[str, Any], days: int) -> list[dict[str, Any]]:
+    """최근 days일 거래를 최신순으로 읽는다 (Supabase가 아니면 세션 거래 내역으로 대신)."""
+    since = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:00:00")
+    trades = _load_trades(since)
+    if not trades and not isinstance(get_repository(), SupabasePortfolioRepository):
+        trades = [
+            {**h, "category": category, "trade_type": h["type"], "executed_at": h["time"]}
+            for category, book in portfolio.items() for h in reversed(book["history"])
+        ]
+    return trades
+
+
+def render_recent_trades(portfolio: Mapping[str, Any], days: int = 30, limit: int = 8) -> None:
+    """최근 거래 몇 건을 필터 없이 보여준다 (한눈에 보기 탭용).
+
+    Parameters:
+        portfolio: 세션 포트폴리오.
+        days: 조회 기간.
+        limit: 보여줄 최대 건수.
+    """
+    st.markdown("#### 🧾 최근 거래")
+    frame = build_trade_frame(_trades_since(portfolio, days))
+    if frame.empty:
+        st.caption(f"최근 {days}일 동안 거래가 없습니다.")
+        return
+    st.dataframe(frame.head(limit), hide_index=True)
+    if len(frame) > limit:
+        st.caption(f"최근 {days}일 {len(frame)}건 중 {limit}건입니다. 전체는 포트폴리오 탭에 있습니다.")
 
 
 def render_trade_log(portfolio: Mapping[str, Any]) -> None:
@@ -176,13 +211,7 @@ def render_trade_log(portfolio: Mapping[str, Any]) -> None:
     markets = c2.multiselect("시장", CATEGORIES, placeholder="전체")
     actors = c3.multiselect("주체", ["AI", "강제매수", "손절", "익절", "수동"], placeholder="전체")
 
-    since = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:00:00")
-    trades = _load_trades(since)
-    if not trades and not isinstance(get_repository(), SupabasePortfolioRepository):
-        trades = [
-            {**h, "category": category, "trade_type": h["type"], "executed_at": h["time"]}
-            for category, book in portfolio.items() for h in reversed(book["history"])
-        ]
+    trades = _trades_since(portfolio, days)
     frame = build_trade_frame(trades)
     if markets:
         frame = frame[frame["시장"].isin(markets)]
@@ -192,4 +221,4 @@ def render_trade_log(portfolio: Mapping[str, Any]) -> None:
         st.caption("조건에 맞는 거래가 없습니다.")
         return
     st.caption(f"{len(frame)}건 · 표 머리글을 누르면 정렬됩니다.")
-    st.dataframe(frame, use_container_width=True, hide_index=True)
+    st.dataframe(frame, hide_index=True)
