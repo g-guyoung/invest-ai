@@ -20,6 +20,6 @@ serverAddress = "localhost"
 headless = true
 port = 8501
 enableXsrfProtection = true
-enableCORS = false
+enableCORS = true
 maxMessageSize = 200
 runOnSave = true
