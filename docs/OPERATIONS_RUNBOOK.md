@@ -7,7 +7,7 @@
 | 작업 | 예약 시각(한국) | 하는 일 |
 |---|---|---|
 | AI Auto Trading | 09:30 (GitHub 지연으로 실제로는 오후에 시작하는 날이 많음) | 손절·익절 → AI 매매 → 자산 기록 → 알림 |
-| Watchdog | 23:47 | 매매 스케줄이 꺼졌으면 다시 켜고, 36시간 동안 성공이 없으면 실패 처리(GitHub 메일) |
+| Watchdog | 23:47 | 매매 스케줄이 꺼졌으면 다시 켜고, 36시간 동안 성공이 없거나 지갑이 거래 기록과 어긋나면 실패 처리(GitHub 메일) |
 | Train Signal Model | 일요일 07:00 | 분류 모델을 최신 시세로 다시 학습해 `models/`에 커밋 |
 
 ## 2. 자동매매 규칙
@@ -39,6 +39,7 @@
 | "AI 분석 일시 중지 중" | 모니터링 탭 원인 | console.anthropic.com에서 충전. 다음 실행부터 자동 재개 |
 | Watchdog 실패 메일 | Actions → AI Auto Trading 최근 실행 | 첫 오류 확인 후 Run workflow로 재실행 |
 | "포트폴리오를 불러오지 못했습니다" | DB 키, Supabase 상태 | `SUPABASE_SERVICE_ROLE_KEY` 등록 확인. 잔액 보호를 위해 일부러 멈춘 것이며 데이터는 그대로다 |
+| Watchdog `ledger` 실패 | 로그의 어긋난 시장과 종목 | `KILL_SWITCH=true`로 멈춘 뒤 거래 기록과 대조해 원인 확인 |
 | 매수가 계속 차단됨 | 메시지의 RiskGuard 사유 | 낙폭이면 자산 곡선 확인, Kill Switch면 변수 확인 |
 | "학습된 모델이 없습니다" 또는 버전 오류 | `models/`, `requirements.txt` | Actions → Train Signal Model → Run workflow. 그동안 손절·익절은 계속 동작 |
 | 이상한 거래 발생 | 대시보드 거래 기록(주체·사유) | `KILL_SWITCH=true`로 멈춘 뒤 원인 확인 |

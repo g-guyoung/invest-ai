@@ -57,7 +57,7 @@ data/
 docs/              # ARCHITECTURE.md, DATABASE_SCHEMA.md, DEPLOYMENT_GUIDE.md, PHASE_6_DESIGN.md,
                    # IMPROVEMENT_CHECKLIST.md, reference/(학교 과제 기획서·프로토타입)
 models/            # 학습된 분류 모델 + metrics.json (train_model.yml이 매주 커밋)
-scripts/           # train_model.py, init_db.sql, analyze_auto_trading.py, go_live_report.py, repair_*.sql(1회성 복구)
+scripts/           # train_model.py, init_db.sql, analyze_auto_trading.py, go_live_report.py, audit_ledger.py(매일 원장 감사), backup_db.py
 .github/workflows/ # auto_trade.yml(매일 자동매매+분석 요약+keepalive), tests.yml(CI: ruff·mypy·pytest·docker), backtest_btc.yml
 pyproject.toml     # ruff / mypy / pytest 설정 (품질 기준 — CI가 강제)
 Dockerfile, docker-compose.yml
@@ -229,7 +229,7 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
     NaN을 못 거름 → 10,931주가 NaN으로 매도되어 보유분은 사라지고 현금은 미반영 → 미국 주식 낙폭
     -23.4% 고정 → 9/6~10/28 미국 주식 매수 143건 RiskGuard 차단. 재발 방지: YahooFetcher가 NaN 종가 봉
     제거, AutoTrader가 비정상 현재가면 매매 중단, buy()/sell()이 `math.isfinite` 검사.
-    데이터 복구는 `scripts/repair_2026-09-04_sofi_nan.sql` (**사용자가 Supabase SQL Editor에서 실행 필요**).
+    데이터 복구는 2026-12-28 완료 (`PROGRESS.md` 9장).
   - 🟡 로그 `Signal.SELL` 표기 수정, Actions checkout v5 / setup-python v6 (Node 20 종료 대응),
     `tests.yml` CI 신설, 루트 정리(참고자료 → `docs/reference/`).
   - ✅ pytest **175 passed** (신규 13건).
@@ -278,7 +278,7 @@ Phase 5부터 대시보드는 `src/ui/streamlit_app.py`, 멀티마켓 라우팅�
 0. (사용자) service_role 키를 Streamlit·GitHub Secrets에 등록 → 모니터링 탭 확인 → `scripts/enable_rls.sql` 실행
 
 1. (사용자) **Anthropic 크레딧 충전** — 11/25부터 분석 전부 실패 중. 충전 후 Actions 수동 실행으로 확인.
-2. (사용자) SOFI 복구 SQL 실행 → `python scripts/go_live_report.py`로 최종 성과 확인
+2. ~~SOFI 복구~~ (2026-12-28 완료)
 3. (사용자, 선택) 알림 Secrets(`NOTIFY_WEBHOOK_URL` 또는 `TELEGRAM_*`), 멀티 AI 키 + `AI_PROVIDERS` 변수
 4. 크레딧 충전 후 1~2주 로그로 신뢰도 분포 확인 (쏠림 경고가 사라지는지)
 5. 캠페인 종료 후 운용 정책 결정 (계속 / 리셋 후 2차 / 중단)
