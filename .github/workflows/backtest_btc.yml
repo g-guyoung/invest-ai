@@ -24,7 +24,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python scripts/backtest_btc.py --capital "${{ inputs.capital }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: backtest-btc-results
           path: data/backtest_btc_results.json

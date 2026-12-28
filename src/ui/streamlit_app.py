@@ -1,7 +1,7 @@
 """
 Streamlit Multi-Market Investment Dashboard.
 
-시장: 한국 주식 / 미국 주식 / 암호화폐 — 자유 텍스트 검색 + 통합 캔들스틱 차트
+시장: 한국 주식 / 미국 주식 / 암호화폐 — 한눈에 보기 + 분류 모델 신호 + 통합 캔들스틱 차트
      + AI 분석(Claude) + 가상 포트폴리오(페이퍼 트레이딩 MVP)
 
 Run: streamlit run src/ui/streamlit_app.py
@@ -37,9 +37,12 @@ from src.portfolio import session_portfolio as sp
 from src.portfolio.valuation import yahoo_last_close
 from src.ui.auth import require_login
 from src.ui.monitoring_tab import render_monitoring_tab
+from src.ui.overview_tab import average_return, build_market_view, render_overview_tab
 from src.ui.portfolio_view import holding_key, render_equity_section, render_trade_log
 from src.ui.price_chart import build_price_chart
+from src.ui.signals_tab import render_signals_tab
 from src.ui.symbol_catalog import CATEGORIES, CATEGORY_PLACEHOLDER, parse_symbol_list
+from src.ui.theme import change_text, inject_css
 
 # ============================================================================
 # Streamlit Configuration
@@ -49,17 +52,10 @@ st.set_page_config(
     page_title="투자 AI - 멀티마켓 대시보드",
     page_icon="📈",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto"  # 휴대폰에서는 접어 요약이 먼저 보이게,
 )
 
-st.markdown(
-    """
-    <style>
-    .main { padding-top: 0; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+inject_css()
 
 require_login()
 
@@ -135,12 +131,10 @@ if "claude" in ai_providers and not check_required_keys("ANTHROPIC_API_KEY")["AN
 # Main
 # ============================================================================
 
-st.title("📈 투자 AI - 멀티마켓 대시보드")
+st.header("📈 투자 AI")
 
 data_dict: dict[str, Any] = {}
-if not symbol_infos:
-    st.info(f"👈 사이드바에서 **{market_category}** 종목을 검색해 입력해주세요. (예: {CATEGORY_PLACEHOLDER[market_category]})")
-else:
+if symbol_infos:
     st.markdown(f"**시장:** {market_category} | **검색 종목:** {', '.join(i['symbol'] for i in symbol_infos)}")
 
     for info in symbol_infos:
@@ -150,7 +144,15 @@ else:
         else:
             st.warning(f"⚠️ {info['symbol']}: 데이터를 가져올 수 없습니다. 심볼을 다시 확인해주세요.")
 
-tab1, tab2, tab3, tab4 = st.tabs(["📊 차트", "🤖 AI 분석", "💰 포트폴리오", "🩺 모니터링"])
+tab_overview, tab_signals, tab1, tab2, tab3, tab4 = st.tabs(
+    ["🏠 한눈에 보기", "🔮 AI 신호", "📊 차트", "🤖 AI 분석", "💰 포트폴리오", "🩺 모니터링"]
+)
+
+with tab_overview:
+    render_overview_tab(st.session_state["portfolio"], fetch_last_price)
+
+with tab_signals:
+    render_signals_tab()
 
 # ============================================================================
 # Tab 1: 통합 차트
@@ -158,7 +160,7 @@ tab1, tab2, tab3, tab4 = st.tabs(["📊 차트", "🤖 AI 분석", "💰 포트�
 
 with tab1:
     if not data_dict:
-        st.info("검색된 종목이 없습니다.")
+        st.info(f"👈 왼쪽에서 **{market_category}** 종목을 검색해 주세요. (예: {CATEGORY_PLACEHOLDER[market_category]})")
     else:
         chart_symbol = st.selectbox(
             "차트로 볼 종목",
@@ -167,7 +169,7 @@ with tab1:
         )
         entry = data_dict[chart_symbol]
         fig = build_price_chart(entry["df"], title=f"{chart_symbol} · {entry['name']}", height=850)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
         latest = entry["df"].iloc[-1]
         prev = entry["df"].iloc[-2] if len(entry["df"]) > 1 else latest
@@ -257,7 +259,7 @@ with tab3:
             amount = st.number_input(
                 f"매수 금액 ({currency})", min_value=0.0, step=10000.0, value=100000.0, key="buy_amount"
             )
-            if st.button("🟢 매수 실행", use_container_width=True):
+            if st.button("🟢 매수 실행", width="stretch"):
                 ok, msg = sp.buy(
                     st.session_state, market_category, wallet_symbol,
                     data_dict[trade_symbol]["name"], price, amount,
@@ -268,7 +270,7 @@ with tab3:
             holding = market_holdings.get(wallet_symbol)
             max_qty = holding["qty"] if holding else 0.0
             st.write(f"보유 수량: {max_qty:.4f}")
-            if st.button("🔴 전량 매도", use_container_width=True, disabled=max_qty <= 0):
+            if st.button("🔴 전량 매도", width="stretch", disabled=max_qty <= 0):
                 ok, msg = sp.sell(st.session_state, market_category, wallet_symbol, price)
                 (st.success if ok else st.error)(msg)
 
@@ -276,7 +278,6 @@ with tab3:
 
     # ── 시장별 포트폴리오 요약 ──────────────────────────────────────────
     st.markdown("#### 📊 시장별 요약")
-    total_all = 0.0
     for category in sp.CATEGORIES:
         quotes = {
             symbol: fetch_last_price(category, symbol)
@@ -285,7 +286,6 @@ with tab3:
         prices_for_cat = {symbol: quote for symbol, quote in quotes.items() if quote is not None}
         unpriced = sorted(quotes.keys() - prices_for_cat.keys())
         summary = sp.get_summary(st.session_state, category, prices_for_cat)
-        total_all += summary["total"]
         currency = sp.CURRENCY_SYMBOL[category]
 
         with st.expander(f"{category} — 총 {currency}{summary['total']:,.0f} (손익 {summary['pnl']:+,.0f}, {summary['pnl_pct']:+.2f}%)", expanded=(category == market_category)):
@@ -297,19 +297,22 @@ with tab3:
             if unpriced:
                 st.caption(f"⚠️ 시세를 가져오지 못해 매수 단가로 계산한 종목: {', '.join(unpriced)}")
             if summary["holdings"]:
-                st.dataframe(pd.DataFrame(summary["holdings"]), use_container_width=True)
+                st.dataframe(pd.DataFrame(summary["holdings"]))
             else:
                 st.caption("보유 종목이 없습니다.")
 
             if summary["history"]:
                 st.caption("최근 거래 내역")
-                st.dataframe(pd.DataFrame(summary["history"]), use_container_width=True)
+                st.dataframe(pd.DataFrame(summary["history"]))
 
     st.divider()
-    st.metric("💼 전체 통산 자산 (3개 시장 합계, 통화 단위 상이)", f"{total_all:,.0f}")
+    market_views = [
+        build_market_view(c, st.session_state["portfolio"][c], fetch_last_price) for c in sp.CATEGORIES
+    ]
+    st.metric("💼 세 시장 평균 수익률", change_text(average_return(market_views)))
 
     st.divider()
-    render_equity_section()
+    render_equity_section(key="portfolio_equity")
     st.divider()
     render_trade_log(st.session_state["portfolio"])
 

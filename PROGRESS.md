@@ -155,10 +155,15 @@ AI 분석은 사용자 결정(2026-12-15)으로 크레딧 충전 전까지 멈�
 
 상세 변경은 `CHANGELOG.md` 0.8.0, 운영 방법은 `docs/OPERATIONS_RUNBOOK.md`.
 
+**실제 실행 결과 (2026-12-28, main)**
+- 실전 판정: 🔴 NO-GO. 평균 손익률 -24.6% (한국 -11.1%, 미국 -26.3%, 암호화폐 -36.2%), 강제매수 16/31건(52%).
+  미국 수치에는 SOFI 오류로 사라진 현금(약 23%p)이 포함돼 있어 복구 SQL 실행 후 다시 봐야 한다.
+- 손절 6건, 익절 1건 체결. 이후 AI 분석은 크레딧 소진으로 일시 중지, 워크플로 정상 종료.
+
 **사용자 액션 (순서 중요)**
-1. PR 머지
+1. ~~PR 머지~~ (2026-12-28 완료, PR #1~#5)
 2. Supabase service_role 키를 Streamlit Secrets와 GitHub Secrets에 `SUPABASE_SERVICE_ROLE_KEY`로 등록
-3. Streamlit Secrets에 `DASHBOARD_PASSWORD` 등록
+3. Streamlit Secrets에 `DASHBOARD_PASSWORD` 등록 — **등록 전에는 대시보드가 잠겨 열리지 않음**
 4. Supabase SQL Editor에서 `scripts/enable_rls.sql` 실행 (자산 기록 테이블도 이때 생성)
 5. SOFI 복구 SQL(`scripts/repair_2026-09-04_sofi_nan.sql`)을 아직 안 했다면 실행
 6. Actions → Go-Live Report 실행으로 실제 성과 확인

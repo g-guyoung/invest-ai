@@ -70,7 +70,7 @@ def format_kst(iso_text: str | None) -> str:
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def _load_board_cached() -> StatusBoard:
+def load_board() -> StatusBoard:
     """상태판을 5분 캐시로 읽는다 (탭을 열 때마다 DB를 두드리지 않도록)."""
     key_role = supabase_key_role(resolve_supabase_key())
     try:
@@ -86,8 +86,8 @@ def render_monitoring_tab() -> None:
     """모니터링 탭 전체를 그린다 (5분마다 이 탭만 자동 갱신)."""
     st.subheader("🩺 자동매매 모니터링")
     if st.button("🔄 새로고침", key="monitoring_refresh"):
-        _load_board_cached.clear()
-    board = _load_board_cached()
+        load_board.clear()
+    board = load_board()
     details = (board.last_run or {}).get("details") or {}
 
     # 1) 상태 배너
@@ -130,7 +130,7 @@ def render_monitoring_tab() -> None:
     if password_configured():
         st.success("대시보드 비밀번호: 설정됨 ✅")
     else:
-        st.warning("대시보드 비밀번호가 없습니다 ⚠️ — 주소를 아는 누구나 볼 수 있고 가상 매매도 할 수 있습니다. "
-                   "Streamlit Secrets에 DASHBOARD_PASSWORD를 등록하세요.")
+        st.warning("대시보드 비밀번호 없이 열려 있습니다 ⚠️ (DASHBOARD_ALLOW_OPEN) — 주소를 아는 누구나 볼 수 있습니다. "
+                   "인터넷에 올린 앱이라면 DASHBOARD_PASSWORD를 등록하세요.")
     level, text = _KEY_ROLE_TEXT.get(board.key_role, _KEY_ROLE_TEXT["unknown"])
     getattr(st, level)(text)
