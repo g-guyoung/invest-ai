@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS equity_snapshots (
     UNIQUE(user_id, category, snapshot_date)
 );
 
+-- 1-3. 새 테이블은 Data API 권한이 자동으로 붙지 않으므로(2026-10-30부터 기존 프로젝트에도 적용)
+--      서버 키(service_role)에만 직접 준다. 없으면 키가 맞아도 42501(permission denied)로 실패한다.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.system_heartbeats, public.equity_snapshots TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.equity_snapshots_id_seq TO service_role;
+
 -- 2. public 스키마의 모든 테이블에 RLS 켜기 (새로 추가된 테이블도 자동 포함)
 DO $$
 DECLARE
