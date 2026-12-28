@@ -500,6 +500,8 @@ class TestDashboardApp:
     def app(self, monkeypatch):
         testing = pytest.importorskip("streamlit.testing.v1")
         monkeypatch.setattr("src.common.env_loader._LOADED", True)
+        # 저장된 모델이 있어도 테스트가 시세를 조회하지 않게 한다.
+        monkeypatch.setattr("src.ui.signals_tab._compute_signals", lambda: {"details": {"signals": []}})
         return testing.AppTest.from_file(str(_APP), default_timeout=30)
 
     def test_locked_until_password(self, app, monkeypatch):
@@ -516,7 +518,7 @@ class TestDashboardApp:
 
     def test_ai_called_only_on_click(self, app, monkeypatch):
         analyzer = _Analyzer(Signal.BUY)
-        monkeypatch.setattr("src.engine.ensemble_analyzer.create_analyzer", lambda: analyzer)
+        monkeypatch.setattr("src.engine.ensemble_analyzer.create_analyzer", lambda *a: analyzer)
         monkeypatch.setattr("src.fetcher.fetcher_registry.FetcherRegistry.get_ohlcv",
                             lambda **k: _ohlcv(100).assign(open_time=pd.date_range("2026-01-01", periods=100)))
         monkeypatch.setenv("DASHBOARD_ALLOW_OPEN", "true")

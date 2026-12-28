@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from src.engine.base_analyzer import AnalyzerError
 from src.portfolio import repository_factory
 from src.portfolio.constants import CATEGORIES
 from src.ui import signals_tab
@@ -109,6 +110,28 @@ class TestSignals:
         assert list(z[0]) == [0.25, 0.25, 0.5] and list(z[1]) == [0, 0, 0]
 
 
+class TestCurrentSignals:
+    """저장 기록 → 직접 계산 → 옛 기록 순서로 고른다."""
+
+    FRESH = {"timestamp": datetime.now(UTC).isoformat(), "details": {"signals": [_signal("A", "BUY", 0.5)]}}
+    OLD = {**FRESH, "timestamp": "2026-01-01T00:00:00+00:00"}
+    LIVE = {**FRESH, "live": True}
+
+    @pytest.mark.parametrize(("stored", "expected"), [(FRESH, FRESH), (OLD, LIVE), (None, LIVE)])
+    def test_prefers_fresh_record(self, monkeypatch, stored, expected):
+        monkeypatch.setattr(signals_tab, "_load_signals", lambda: stored)
+        monkeypatch.setattr(signals_tab, "_compute_signals", lambda: self.LIVE)
+        assert signals_tab.current_signals() is expected
+
+    @pytest.mark.parametrize("stored", [OLD, None])
+    def test_compute_failure_keeps_stored(self, monkeypatch, stored):
+        def fail():
+            raise AnalyzerError("모델 없음")
+        monkeypatch.setattr(signals_tab, "_load_signals", lambda: stored)
+        monkeypatch.setattr(signals_tab, "_compute_signals", fail)
+        assert signals_tab.current_signals() is stored
+
+
 class TestApp:
     @pytest.fixture
     def app(self, monkeypatch):
@@ -117,6 +140,8 @@ class TestApp:
                      "DASHBOARD_PASSWORD", "DASHBOARD_ALLOW_OPEN"):
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setattr("src.common.env_loader._LOADED", True)
+        # 저장된 모델이 있어도 테스트가 시세를 조회하지 않게 한다.
+        monkeypatch.setattr("src.ui.signals_tab._compute_signals", lambda: {"details": {"signals": []}})
         repository_factory.reset_cache()
         yield testing.AppTest.from_file(str(_APP), default_timeout=30)
         repository_factory.reset_cache()

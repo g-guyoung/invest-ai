@@ -118,12 +118,12 @@ search_text = st.sidebar.text_input(
 symbol_infos = parse_symbol_list(search_text, market_category)
 
 st.sidebar.divider()
-fetch_limit = st.sidebar.slider("📍 조회 기간 (캔들 개수)", 30, 500, 150)
+fetch_limit = st.sidebar.slider("📍 조회 기간 (캔들 개수)", 80, 500, 150)
 st.sidebar.divider()
 enable_ai = st.sidebar.checkbox("🤖 AI 분석 활성화", value=True)
 
 # API 키 상태 표시
-ai_providers = os.getenv("AI_PROVIDERS", "claude")
+ai_providers = os.getenv("AI_PROVIDERS") or "ml"  # 기본은 비용이 없는 분류 모델
 if "claude" in ai_providers and not check_required_keys("ANTHROPIC_API_KEY")["ANTHROPIC_API_KEY"]:
     st.sidebar.warning("⚠️ ANTHROPIC_API_KEY가 설정되지 않았습니다. AI 분석이 동작하지 않습니다.")
 
@@ -150,9 +150,6 @@ tab_overview, tab_signals, tab1, tab2, tab3, tab4 = st.tabs(
 
 with tab_overview:
     render_overview_tab(st.session_state["portfolio"], fetch_last_price)
-
-with tab_signals:
-    render_signals_tab()
 
 # ============================================================================
 # Tab 1: 통합 차트
@@ -201,13 +198,13 @@ with tab2:
 
         # 버튼을 눌렀을 때만 호출한다. Streamlit은 클릭 한 번마다 전체 스크립트를 다시 돌리므로
         # 자동 호출이면 다른 탭을 만질 때마다 AI 비용이 나간다.
-        if st.button("🤖 분석 실행", key="run_ai", help="누를 때마다 AI API를 1회 호출합니다."):
+        if st.button("🤖 분석 실행", key="run_ai", help="claude·openai·gemini를 쓰면 누를 때마다 API 비용이 들고, 분류 모델(ml)은 무료입니다."):
             st.session_state.pop("ai_result", None)
             try:
                 with st.spinner("🔄 분석 중..."):
-                    analyzer = create_analyzer()  # AI_PROVIDERS로 모델 선택
+                    analyzer = create_analyzer(ai_providers)
                     st.session_state["ai_result"] = (ai_symbol, analyzer.analyze(
-                        entry["df"][-50:], symbol=ai_symbol,
+                        entry["df"].tail(150), symbol=ai_symbol,
                         market_context=get_profile(market_category).prompt_context,
                     ))
             except Exception as e:
@@ -323,6 +320,10 @@ with tab3:
 with tab4:
     render_monitoring_tab()
 
+# 저장된 신호가 없으면 수십 종목의 시세를 조회하므로, 다른 탭이 기다리지 않게 마지막에 그린다.
+with tab_signals:
+    render_signals_tab()
+
 # ============================================================================
 # Footer
 # ============================================================================
@@ -334,7 +335,7 @@ st.markdown(
     **투자 AI 대시보드** | 멀티마켓 투자 분석 플랫폼
     - **차트**: 자체 제작 캔들스틱 + 거래량 + RSI + MACD + 볼린저밴드
     - **데이터**: Yahoo Finance (한국/미국 주식, 암호화폐 통일)
-    - **AI 분석**: 버튼을 누를 때만 AI를 호출해 거래 신호 생성
+    - **AI 분석**: 버튼을 누를 때만 선택한 모델로 거래 신호 생성
     - **포트폴리오**: 가상 페이퍼 트레이딩 (시장별 1,000,000 배정)
     - **모니터링**: 자동매매 실행 상태·실패 원인·DB 보안 상태
     """
