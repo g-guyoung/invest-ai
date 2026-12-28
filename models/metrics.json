@@ -1,0 +1,361 @@
+{
+  "version": "2026-12-28",
+  "trained_at": "2026-12-28T13:00:47+00:00",
+  "horizon_days": 5,
+  "classes": [
+    "SELL",
+    "HOLD",
+    "BUY"
+  ],
+  "sklearn_version": "1.8.0",
+  "markets": {
+    "🇰🇷 한국 주식": {
+      "model": "logistic_regression",
+      "temperature": 1.247,
+      "n_samples": 28303,
+      "n_symbols": 12,
+      "train_start": "2017-03-29",
+      "train_end": "2026-12-18",
+      "label_share": {
+        "SELL": 0.2878,
+        "HOLD": 0.4223,
+        "BUY": 0.2899
+      },
+      "cv_log_loss": {
+        "logistic_regression": 1.074,
+        "hist_gradient_boosting": 1.0764
+      },
+      "round_trip_cost": 0.003,
+      "holdout": {
+        "start": "2025-01-08",
+        "end": "2026-12-18",
+        "n": 5671,
+        "accuracy": 0.446,
+        "baseline_accuracy": 0.4435,
+        "balanced_accuracy": 0.3487,
+        "log_loss": 1.0626,
+        "baseline_log_loss": 1.074,
+        "confusion": [
+          [
+            67,
+            1405,
+            76
+          ],
+          [
+            81,
+            2355,
+            79
+          ],
+          [
+            98,
+            1403,
+            107
+          ]
+        ],
+        "buy": {
+          "n": 262,
+          "hit_rate": 0.5267,
+          "mean_return": 0.01917,
+          "mean_return_net": 0.01617
+        },
+        "all_hit_rate": 0.48,
+        "all_mean_return": 0.00409,
+        "edge_lower_bound": -0.00014
+      },
+      "edge_verified": false,
+      "top_features": [
+        {
+          "name": "vol_20",
+          "importance": 0.053134
+        },
+        {
+          "name": "atr_pct",
+          "importance": 0.019773
+        },
+        {
+          "name": "gap_ma20",
+          "importance": 0.018178
+        },
+        {
+          "name": "volume_log",
+          "importance": 0.00452
+        },
+        {
+          "name": "ret_5",
+          "importance": 0.004402
+        },
+        {
+          "name": "rsi",
+          "importance": 0.002791
+        },
+        {
+          "name": "bb_pos",
+          "importance": 0.00203
+        },
+        {
+          "name": "obv_flow",
+          "importance": 0.001859
+        }
+      ],
+      "features": [
+        "ret_1",
+        "ret_3",
+        "ret_5",
+        "ret_10",
+        "ret_20",
+        "vol_5",
+        "vol_20",
+        "vol_ratio",
+        "rsi",
+        "stoch",
+        "macd_hist",
+        "bb_pos",
+        "bb_width",
+        "atr_pct",
+        "gap_ma5",
+        "gap_ma20",
+        "gap_ma60",
+        "trend",
+        "volume_log",
+        "volume_trend",
+        "obv_flow",
+        "dist_high_40",
+        "dist_low_40",
+        "body",
+        "close_pos"
+      ]
+    },
+    "🇺🇸 미국 주식": {
+      "model": "logistic_regression",
+      "temperature": 2.81,
+      "n_samples": 20557,
+      "n_symbols": 12,
+      "train_start": "2017-03-29",
+      "train_end": "2026-12-17",
+      "label_share": {
+        "SELL": 0.2797,
+        "HOLD": 0.4076,
+        "BUY": 0.3127
+      },
+      "cv_log_loss": {
+        "logistic_regression": 1.0891,
+        "hist_gradient_boosting": 1.0892
+      },
+      "round_trip_cost": 0.0015,
+      "holdout": {
+        "start": "2025-01-07",
+        "end": "2026-12-17",
+        "n": 5868,
+        "accuracy": 0.4129,
+        "baseline_accuracy": 0.409,
+        "balanced_accuracy": 0.3647,
+        "log_loss": 1.0832,
+        "baseline_log_loss": 1.0863,
+        "confusion": [
+          [
+            154,
+            1129,
+            398
+          ],
+          [
+            140,
+            1870,
+            390
+          ],
+          [
+            142,
+            1246,
+            399
+          ]
+        ],
+        "buy": {
+          "n": 1187,
+          "hit_rate": 0.5046,
+          "mean_return": 0.00202,
+          "mean_return_net": 0.00052
+        },
+        "all_hit_rate": 0.5066,
+        "all_mean_return": 0.00659,
+        "edge_lower_bound": -0.01362
+      },
+      "edge_verified": false,
+      "top_features": [
+        {
+          "name": "vol_20",
+          "importance": 0.069735
+        },
+        {
+          "name": "atr_pct",
+          "importance": 0.026913
+        },
+        {
+          "name": "bb_width",
+          "importance": 0.007136
+        },
+        {
+          "name": "dist_high_40",
+          "importance": 0.006047
+        },
+        {
+          "name": "trend",
+          "importance": 0.004677
+        },
+        {
+          "name": "vol_ratio",
+          "importance": 0.004429
+        },
+        {
+          "name": "ret_20",
+          "importance": 0.004166
+        },
+        {
+          "name": "vol_5",
+          "importance": 0.003947
+        }
+      ],
+      "features": [
+        "ret_1",
+        "ret_3",
+        "ret_5",
+        "ret_10",
+        "ret_20",
+        "vol_5",
+        "vol_20",
+        "vol_ratio",
+        "rsi",
+        "stoch",
+        "macd_hist",
+        "bb_pos",
+        "bb_width",
+        "atr_pct",
+        "gap_ma5",
+        "gap_ma20",
+        "gap_ma60",
+        "trend",
+        "volume_log",
+        "volume_trend",
+        "obv_flow",
+        "dist_high_40",
+        "dist_low_40",
+        "body",
+        "close_pos"
+      ]
+    },
+    "₿ 암호화폐": {
+      "model": "logistic_regression",
+      "temperature": 1.018,
+      "n_samples": 24560,
+      "n_symbols": 8,
+      "train_start": "2017-02-28",
+      "train_end": "2026-12-22",
+      "label_share": {
+        "SELL": 0.2792,
+        "HOLD": 0.4414,
+        "BUY": 0.2794
+      },
+      "cv_log_loss": {
+        "logistic_regression": 1.0625,
+        "hist_gradient_boosting": 1.0751
+      },
+      "round_trip_cost": 0.002,
+      "holdout": {
+        "start": "2025-01-05",
+        "end": "2026-12-22",
+        "n": 5736,
+        "accuracy": 0.4362,
+        "baseline_accuracy": 0.4552,
+        "balanced_accuracy": 0.3649,
+        "log_loss": 1.0653,
+        "baseline_log_loss": 1.072,
+        "confusion": [
+          [
+            187,
+            1303,
+            321
+          ],
+          [
+            208,
+            2038,
+            365
+          ],
+          [
+            135,
+            902,
+            277
+          ]
+        ],
+        "buy": {
+          "n": 963,
+          "hit_rate": 0.4548,
+          "mean_return": 0.0039,
+          "mean_return_net": 0.0019
+        },
+        "all_hit_rate": 0.4306,
+        "all_mean_return": -0.00583,
+        "edge_lower_bound": -0.0055
+      },
+      "edge_verified": false,
+      "top_features": [
+        {
+          "name": "vol_20",
+          "importance": 0.077656
+        },
+        {
+          "name": "atr_pct",
+          "importance": 0.027778
+        },
+        {
+          "name": "vol_ratio",
+          "importance": 0.007437
+        },
+        {
+          "name": "gap_ma60",
+          "importance": 0.005762
+        },
+        {
+          "name": "ret_10",
+          "importance": 0.005615
+        },
+        {
+          "name": "ret_1",
+          "importance": 0.004977
+        },
+        {
+          "name": "dist_high_40",
+          "importance": 0.00459
+        },
+        {
+          "name": "volume_log",
+          "importance": 0.004335
+        }
+      ],
+      "features": [
+        "ret_1",
+        "ret_3",
+        "ret_5",
+        "ret_10",
+        "ret_20",
+        "vol_5",
+        "vol_20",
+        "vol_ratio",
+        "rsi",
+        "stoch",
+        "macd_hist",
+        "bb_pos",
+        "bb_width",
+        "atr_pct",
+        "gap_ma5",
+        "gap_ma20",
+        "gap_ma60",
+        "trend",
+        "volume_log",
+        "volume_trend",
+        "obv_flow",
+        "dist_high_40",
+        "dist_low_40",
+        "body",
+        "close_pos"
+      ]
+    }
+  }
+}
