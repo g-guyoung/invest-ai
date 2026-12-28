@@ -27,7 +27,7 @@ from src.ml.features import (
     forward_returns,
     make_labels,
 )
-from src.ml.snapshot import build_snapshot, snapshot_heartbeat
+from src.ml.snapshot import build_snapshot, compute_live_snapshot, snapshot_heartbeat
 from src.trading import auto_trader as at
 
 NOW = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
@@ -315,6 +315,22 @@ def test_snapshot_published_only_for_ml(model_dir):
     assert (component, status) == ("ml_signals", "ok")
     assert [s["symbol"] for s in details["signals"]] == ["BTC"]
     json.dumps(snapshot_heartbeat(build_snapshot(analyzer, [item])).details)
+
+
+def test_live_snapshot_skips_failed_symbols(model_dir):
+    items = [
+        at.WatchlistItem(CRYPTO_CATEGORY, "BTC-USD", "BTC", "Bitcoin"),
+        at.WatchlistItem(CRYPTO_CATEGORY, "ETH-USD", "ETH", "Ethereum"),
+    ]
+
+    def fetch(symbol: str, **_: object) -> pd.DataFrame:
+        if symbol == "ETH-USD":
+            raise FetcherError("down")
+        return _candles(100)
+
+    with patch.object(at.FetcherRegistry, "get_ohlcv", side_effect=fetch):
+        snapshot = compute_live_snapshot(items, MLAnalyzer(model_dir))
+    assert [s["symbol"] for s in snapshot["signals"]] == ["BTC"]
 
 
 def test_factory_and_placeholder(model_dir, tmp_path_factory, monkeypatch):
